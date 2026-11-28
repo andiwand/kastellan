@@ -38,7 +38,7 @@ ACCEPT = ", ".join(
         "application/vnd.oci.image.manifest.v1+json",
     ]
 )
-VERSION = re.compile(r"^(?P<prefix>v?)(?P<nums>\d+(?:\.\d+){0,3})(?P<suffix>[-_.][A-Za-z][\w.-]*)?$")
+VERSION = re.compile(r"^(?P<prefix>v?)(?P<nums>\d+(?:\.\d+){0,3})(?P<suffix>(?:[-_.][A-Za-z]|-\d)[\w.-]*)?$")
 
 
 @dataclass(frozen=True)
@@ -95,23 +95,53 @@ def _key(parts: str) -> tuple:
     return tuple(int(x) for x in parts.split("."))
 
 
+HASH = re.compile(r"^(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}$")
+COUNTER = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+def _suffix(suffix: str) -> tuple[str, tuple[int, ...]]:
+    """A tag's suffix as its kind and its build counters. What changes with every release is not
+    the kind: a commit hash (Plex: 1.43.5.11079-b3b13e506) or a counter after letters
+    (linuxserver: -ls7, alpine3). So -ls7 and -ls8 are one kind, built 7 and 8; -alpine and
+    -amd64 stay kinds of their own."""
+    kind, builds = [], []
+    for part in re.split(r"([-_.])", suffix):
+        if HASH.match(part):
+            kind.append("#hash")
+        elif c := COUNTER.match(part):
+            kind.append(c[1] + "#")
+            builds.append(int(c[2]))
+        elif part.isdigit():
+            kind.append("#")
+            builds.append(int(part))
+        else:
+            kind.append(part)
+    return "".join(kind), tuple(builds)
+
+
 def newer_tag(tag: str, tags: list[str], same_major: bool = False) -> str | None:
-    """The greatest tag of the same shape as `tag` and greater, or None. Dates (20250108) are
-    not versions: they never count as newer than a version like 3. With same_major, only tags
-    whose first number is the same (2.9.4 for 2.8.1, not 3.0.0)."""
+    """The greatest tag of the same shape as `tag` and greater, or None. Same shape: prefix,
+    number of parts and the kind of suffix (_suffix); a higher build of the same version counts
+    (-ls8 after -ls7). Dates (20250108) are not versions: they never count as newer than a
+    version like 3. With same_major, only tags whose first number is the same (2.9.4 for
+    2.8.1, not 3.0.0)."""
     m = VERSION.match(tag)
     if not m:
         return None
-    shape = (m["prefix"], m["nums"].count("."), m["suffix"] or "")
-    best, best_key = None, _key(m["nums"])
+    kind, builds = _suffix(m["suffix"] or "")
+    shape = (m["prefix"], m["nums"].count("."), kind)
+    best, best_key = None, (_key(m["nums"]), builds)
     for t in tags:
         o = VERSION.match(t)
-        if not o or (o["prefix"], o["nums"].count("."), o["suffix"] or "") != shape:
+        if not o:
             continue
-        k = _key(o["nums"])
-        if best_key[0] < 1000 <= k[0]:
+        o_kind, o_builds = _suffix(o["suffix"] or "")
+        if (o["prefix"], o["nums"].count("."), o_kind) != shape:
+            continue
+        k = (_key(o["nums"]), o_builds)
+        if best_key[0][0] < 1000 <= k[0][0]:
             continue  # a date or a build number, not the next version
-        if same_major and (k[0] != _key(m["nums"])[0] or len(k) < 2):
+        if same_major and (k[0][0] != _key(m["nums"])[0] or len(k[0]) < 2):
             continue
         if k > best_key:
             best, best_key = t, k
