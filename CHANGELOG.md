@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.1 (2026-11-28)
+
 Container updates are found for images whose tags carry a commit hash or a build counter after
 the version (Plex's 1.43.5.11079-b3b13e506, linuxserver's -ls7): a newer version used to count
 only when its suffix was the same, so these were missed or found late. A newer build of the same
