@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Container updates are found for images whose tags carry a commit hash or a build counter after
+the version (Plex's 1.43.5.11079-b3b13e506, linuxserver's -ls7): a newer version used to count
+only when its suffix was the same, so these were missed or found late. A newer build of the same
+version (-ls8 after -ls7) is an update too.
+
 ## 0.18.0 (2026-11-28)
 
 The VPN page is one row of tabs: Servers (every VPN server Kastellan sees; the default), Clients

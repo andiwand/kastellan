@@ -112,6 +112,26 @@ def test_image_names_and_versions() -> None:
     assert newer_tag("15", ["16", "15"], same_major=True) is None  # one number: no "within"
 
 
+def test_newer_tag_across_hashes_and_build_counters():
+    # Plex: a commit hash after every version; architecture variants are other images.
+    plex = [
+        "1.43.4.10903-e5521bd8c",
+        "1.43.5.11079-b3b13e506",
+        "1.43.6.11120-0a1b2c3d4",
+        "1.43.7.11200-9f8e7d6c5-amd64",
+        "latest",
+        "beta",
+    ]
+    assert newer_tag("1.43.5.11079-b3b13e506", plex) == "1.43.6.11120-0a1b2c3d4"
+    assert newer_tag("1.43.6.11120-0a1b2c3d4", plex) is None
+    # linuxserver: the -lsN counter restarts with each version and counts rebuilds of one.
+    ls = ["4.0.20.3014-ls7", "4.0.20.3014-ls9", "4.0.21.3100-ls1", "4.0.21.3100-ls2"]
+    assert newer_tag("4.0.20.3014-ls7", ls) == "4.0.21.3100-ls2"
+    assert newer_tag("4.0.20.3014-ls7", ls[:2]) == "4.0.20.3014-ls9"
+    # Named suffixes still only match themselves.
+    assert newer_tag("16-alpine", ["17-alpine", "18-bookworm", "18-alpine3.20"]) == "17-alpine"
+
+
 def fake_registry(digest: str, tags: list[str]):
     seen: list[str] = []
 
