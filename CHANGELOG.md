@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.0 (2026-11-29)
+
 Updates has a Check again button (admins): every host's collector is read and the registries
 asked anew, and every OpenWrt device lists its package updates now, instead of when the kept
 answers run out (2 hours for registries, 6 for OpenWrt packages). Devices that can't be reached
