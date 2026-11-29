@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Updates has a Check again button (admins): every host's collector is read and the registries
+asked anew, and every OpenWrt device lists its package updates now, instead of when the kept
+answers run out (2 hours for registries, 6 for OpenWrt packages). Devices that can't be reached
+are named under the header.
+
 ## 0.18.1 (2026-11-28)
 
 Container updates are found for images whose tags carry a commit hash or a build counter after

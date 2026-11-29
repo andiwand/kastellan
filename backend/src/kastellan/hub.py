@@ -589,6 +589,50 @@ class Hub:
                 status.containers_error = _brief(e)
                 log.exception("%s: reading its containers failed", id)
 
+    async def check_updates(self) -> dict[str, str]:
+        """Look for updates everywhere now, not when the kept answers run out (the Updates page's
+        "check again"): every collector is read and the registries asked anew, every OpenWrt
+        device lists its package updates. What failed, by device."""
+        failed: dict[str, str] = {}
+        limit = asyncio.Semaphore(4)
+
+        async def host(id: str, device: Device) -> None:
+            async with limit:
+                await self.collect_host(id, device, recheck=30)
+            status = self.monitor.status.get(id)
+            if status and status.host_error:
+                failed[id] = status.host_error
+
+        async def router(id: str) -> None:
+            status = self.monitor.status.get(id)
+            report = status.router if status else None
+            if status is None or report is None or report.get("packages_skipped"):
+                return
+            async with limit:
+                try:
+                    packages, error = await openwrt_client.upgradable(self.ubus(id)), None
+                except Exception as e:
+                    packages, error = None, _brief(e)
+                    failed[id] = error
+            errors = {k: v for k, v in (report.get("errors") or {}).items() if k != "packages"}
+            if error:
+                errors["packages"] = error
+            checked = time.time()
+            status.router = {**report, "packages": packages, "packages_checked": checked, "errors": errors}
+
+        if self.demo:
+            return failed
+        devices = list(self.config.devices.items())
+        try:
+            async with asyncio.timeout(90):
+                await asyncio.gather(
+                    *(host(id, d) for id, d in devices if d.collect is not None),
+                    *(router(id) for id, d in devices if d.openwrt is not None),
+                )
+        except TimeoutError:
+            failed["*"] = "some devices took too long; their answers come in later"
+        return failed
+
     async def _demo_vitals(self) -> None:
         """The made-up devices' vitals now, and a week of them the first time (for the charts)."""
         ids = [i for i in (*demo.HOST, *demo.ROUTER, *demo_more.FRITZ) if i in self.monitor.status]

@@ -25,6 +25,7 @@
 	import StateDot from '#lib/components/ui/StateDot.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import LogIn from '@lucide/svelte/icons/log-in';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
 	/** Every update waiting on the network, in one list by how soon it matters (security fixes
 	 * and firmware out of support first, then reboots, then the rest, then Kastellan's own
@@ -79,6 +80,25 @@
 			dismissError = (e as Error).message;
 		} finally {
 			dismissing = null;
+		}
+	}
+
+	/** Check again: every device is asked now instead of when its kept answer runs out (the
+	 * registries every 2 hours, OpenWrt's packages every 6). */
+	let checking = $state(false);
+	let checkError = $state<string | null>(null);
+	async function checkAgain() {
+		checking = true;
+		checkError = null;
+		try {
+			const { failed } = await more.checkUpdates();
+			await store.refresh();
+			if (failed.length)
+				checkError = `Couldn't ask ${failed.map((f) => (f.device === '*' ? f.error : `${f.name} (${f.error})`)).join(', ')}`;
+		} catch (e) {
+			checkError = (e as Error).message;
+		} finally {
+			checking = false;
 		}
 	}
 
@@ -345,19 +365,36 @@
 
 <svelte:head><title>Updates · Kastellan</title></svelte:head>
 
-{#snippet signIn()}
-	<a class="btn btn-sm" href="/settings" title={why}>
-		<LogIn class="size-3.5" />
-		{WORD.signInToManage}
-	</a>
+{#snippet headerActions()}
+	{#if admin}
+		<button
+			class="btn btn-sm"
+			onclick={checkAgain}
+			disabled={checking}
+			title="Read every host's collector and ask the registries and OpenWrt devices for updates now"
+		>
+			<RefreshCw class="size-3.5 {checking ? 'animate-spin' : ''}" />
+			{checking ? 'Checking…' : 'Check again'}
+		</button>
+	{/if}
+	{#if signedOut && updates.length}
+		<a class="btn btn-sm" href="/settings" title={why}>
+			<LogIn class="size-3.5" />
+			{WORD.signInToManage}
+		</a>
+	{/if}
 {/snippet}
 
 <PageHeader
 	title="Updates"
 	{summary}
-	actions={signedOut && updates.length ? signIn : undefined}
+	actions={admin || (signedOut && updates.length) ? headerActions : undefined}
 	controls={runnable.length ? selection : undefined}
 />
+
+{#if checkError}<p class="mb-6 text-body" style:color="var(--critical-text)" role="alert">
+		{checkError}
+	</p>{/if}
 
 {#if store.health?.newer}
 	{@const n = store.health.newer}

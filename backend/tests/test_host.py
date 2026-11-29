@@ -379,3 +379,24 @@ def test_reading_a_host_again(monkeypatch, admin_client) -> None:
     assert c.app.state.hub.monitor.status["nas"].containers == []
     assert c.post("/api/devices/nas/collect/now").status_code == 429  # just read
     assert c.post("/api/devices/cam/collect/now").status_code == 409
+
+
+def test_checking_every_device_for_updates(monkeypatch, admin_client) -> None:
+    asked = []
+
+    async def fake_collect(keys, device):
+        asked.append(device.host)
+        if device.host == "127.0.0.3":
+            raise OSError("connection refused")
+        return {"version": 1, "errors": {}, "docker": []}
+
+    monkeypatch.setattr(collector, "collect", fake_collect)
+    c = admin_client(
+        "devices:\n  nas:\n    host: 127.0.0.1\n    collect: {user: kastellan-collect}\n"
+        "  pi:\n    name: Pi\n    host: 127.0.0.3\n    collect: {user: kastellan-collect}\n"
+        "  cam:\n    host: 127.0.0.2\n"
+    )
+    r = c.post("/api/updates/check")
+    assert r.status_code == 200 and set(asked) == {"127.0.0.1", "127.0.0.3"}
+    assert r.json()["failed"] == [{"device": "pi", "name": "Pi", "error": "connection refused"}]
+    assert c.post("/api/updates/check").status_code == 429  # just checked
