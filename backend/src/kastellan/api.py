@@ -414,6 +414,20 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
         )
         return {"skipped": what}
 
+    checked_at: list[float] = []
+
+    @app.post("/api/updates/check")
+    async def check_updates(request: Request) -> dict[str, Any]:
+        """Look for updates on every device now (the Updates page's "check again")."""
+        require_admin(request)
+        now = asyncio.get_running_loop().time()
+        if checked_at and now - checked_at[0] < 30:
+            raise HTTPException(429, "just checked; try again in a moment")
+        checked_at[:] = [now]
+        failed = await hub.check_updates()
+        names = {id: d.name or id for id, d in hub.config.devices.items()}
+        return {"failed": [{"device": id, "name": names.get(id, id), "error": e} for id, e in failed.items()]}
+
     @app.post("/api/devices/{id}/updates/{kind}/not-needed")
     def device_update_not_needed(id: str, kind: str, request: Request) -> dict[str, Any]:
         """The device's firmware step, wanted reboot or system updates as they are now: not

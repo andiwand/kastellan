@@ -1842,6 +1842,9 @@ export const more = {
 		call<{ lines: LogLine[]; levels: string[]; marks?: LogMark[] }>('GET', `/logs${logQuery(f)}`),
 	logFacets: (hours = 24) => get<LogFacets>('/logs/facets', { hours }),
 	logSources: () => get<LogSources>('/logs/sources'),
+	/** Look for updates on every device now: collectors read, registries and OpenWrt asked anew. */
+	checkUpdates: () =>
+		call<{ failed: { device: string; name: string; error: string }[] }>('POST', '/updates/check'),
 	deviceUpdateNotNeeded: (id: string, kind: 'firmware' | 'reboot' | 'packages') =>
 		call<{ skipped: string }>('POST', `${dev(id)}/updates/${kind}/not-needed`),
 	updateNotNeeded: (id: string, key: string) =>
