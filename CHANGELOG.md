@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1 (2026-12-05)
+
 The Wi-Fi page and a device's Wi-Fi tab open at once after Kastellan restarts. The first look
 used to wait for every access point's own answer: up to 10 seconds for one that didn't answer,
 and as long again for the FRITZ!Box's password fingerprints. Now it waits two seconds at most,
