@@ -498,8 +498,9 @@ def lineup(
     out = []
     for net in networks.values():
         on = net["on"]
-        for e in on:
-            e["security"] = encryption_word(e.get("encryption"))
+        for e in on:  # not yet read (from_reports): no word yet, and nothing to compare
+            e["security"] = None if e.get("pending") else encryption_word(e.get("encryption"))
+        known = [e for e in on if not e.get("pending")]
         keys = {e["key"] for e in on if e.get("key")}
         net |= {
             "devices": sorted({e["device"] for e in on}),
@@ -508,8 +509,9 @@ def lineup(
             "same_key": False
             if len(keys) > 1
             else (len(keys) == 1 if all(e.get("key") for e in on) else None),
-            "security": sorted({e["security"] for e in on}),
-            "same_encryption": len({encryption_word(e.get("encryption")) for e in on}) <= 1,
+            "security": sorted({e["security"] for e in known}),
+            "same_encryption": len({encryption_word(e.get("encryption")) for e in known}) <= 1,
+            "pending": len(known) < len(on),
             "off": sorted({e["device"] for e in on if e.get("disabled")}),
             "guest": any(e.get("guest") for e in on),
         }
@@ -600,6 +602,43 @@ def merge(parts: list[dict[str, Any]]) -> dict[str, Any]:
         "errors": errors,
         "networks": list(networks.values()),
         "radios": radios,
+        "mesh": [
+            {"mesh_id": k, "on": on, "devices": sorted({e["device"] for e in on})} for k, on in mesh.items()
+        ],
+    }
+
+
+def from_reports(reports: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """A survey's shape from the OpenWrt devices' last reports (their radios), for while the live
+    reading is under way: which networks are on which radio, but not their encryption, password
+    or roaming settings (each entry `pending`)."""
+    networks: dict[str, dict[str, Any]] = {}
+    mesh: dict[str, list[dict[str, Any]]] = {}
+    for id, radios in reports.items():
+        for r in radios:
+            for i in r.get("interfaces") or []:
+                if not i.get("ssid"):
+                    continue
+                entry = {
+                    "device": id,
+                    "section": i.get("section") or i.get("ifname"),
+                    "radio": r.get("name"),
+                    "band": r.get("band"),
+                    "encryption": None,
+                    "key": None,
+                    "disabled": bool(r.get("disabled")),
+                    "pending": True,
+                }
+                if i.get("mode") == "mesh":
+                    mesh.setdefault(i["ssid"], []).append(entry)
+                elif (i.get("mode") or "ap") == "ap":
+                    networks.setdefault(i["ssid"], {"ssid": i["ssid"], "on": []})["on"].append(entry)
+    for n in networks.values():
+        n["devices"] = sorted({e["device"] for e in n["on"]})
+    return {
+        "errors": {},
+        "networks": list(networks.values()),
+        "radios": {},
         "mesh": [
             {"mesh_id": k, "on": on, "devices": sorted({e["device"] for e in on})} for k, on in mesh.items()
         ],

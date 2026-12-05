@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+The Wi-Fi page and a device's Wi-Fi tab open at once after Kastellan restarts. The first look
+used to wait for every access point's own answer: up to 10 seconds for one that didn't answer,
+and as long again for the FRITZ!Box's password fingerprints. Now it waits two seconds at most,
+then shows the networks as the routers last reported them and fills in encryption, passwords
+and roaming when the answer arrives. Kastellan also asks the access points shortly after it
+starts and after its own Wi-Fi changes, so the answer is usually there already.
+
 ## 0.19.0 (2026-11-29)
 
 Updates has a Check again button (admins): every host's collector is read and the registries

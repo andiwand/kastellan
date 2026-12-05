@@ -244,3 +244,6 @@ export function openFindings(
 			!(f.alarms.length && f.alarms.every((k) => open.has(k)))
 	);
 }
+
+/** Milliseconds before the Wi-Fi view asks again while the access points' answer is pending. */
+export const PENDING_AGAIN = 3_000;

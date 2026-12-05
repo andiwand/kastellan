@@ -1610,6 +1610,7 @@ export interface WifiNetwork {
 	off: string[];
 	guest: boolean;
 	security?: string[]; // the encryptions in words, each once
+	pending?: boolean; // an access point's settings not read yet (only what its report says)
 }
 
 export interface WifiRadio {
@@ -1749,6 +1750,7 @@ export interface WifiOverview {
 	countries?: string[];
 	over_the_air?: boolean; // for those who may only look: what a phone nearby would see
 	country_note?: string | null;
+	pending?: boolean; // the access points' live answer still under way: ask again soon
 }
 
 export interface ChannelPlan {

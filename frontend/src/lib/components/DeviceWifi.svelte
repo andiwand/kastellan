@@ -2,7 +2,7 @@
 	import { more, type Device, type WifiOverview } from '#lib/api.js';
 	import { store } from '#lib/state.svelte.js';
 	import { issuesIn } from '#lib/attention.js';
-	import { openFindings } from '#lib/wifi.js';
+	import { PENDING_AGAIN, openFindings } from '#lib/wifi.js';
 	import Section from './ui/Section.svelte';
 	import EmptyState from './ui/EmptyState.svelte';
 	import WifiFindings from './WifiFindings.svelte';
@@ -22,6 +22,7 @@
 	let data = $state<WifiOverview | null>(null);
 	let error = $state<string | null>(null);
 	let latest = 0;
+	let soon: ReturnType<typeof setTimeout> | undefined;
 	async function load() {
 		const mine = ++latest;
 		try {
@@ -30,6 +31,10 @@
 		} catch (e) {
 			if (mine === latest) error = (e as Error).message;
 		}
+		// Shown from the routers' reports while the access points answer: ask again shortly.
+		if (mine !== latest) return;
+		clearTimeout(soon);
+		if (data?.pending) soon = setTimeout(load, PENDING_AGAIN);
 	}
 	// The page is keyed on the device: this runs once per device (and when one signs in).
 	$effect(() => {
@@ -37,6 +42,7 @@
 		const timer = setInterval(load, 60_000);
 		return () => {
 			clearInterval(timer);
+			clearTimeout(soon);
 			latest++;
 		};
 	});

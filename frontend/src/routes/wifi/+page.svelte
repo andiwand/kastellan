@@ -5,7 +5,7 @@
 	import { issuesIn } from '#lib/attention.js';
 	import { ago, bandLabel } from '#lib/format.js';
 	import { count } from '#lib/glossary.js';
-	import { accessPoints, busiest, openFindings } from '#lib/wifi.js';
+	import { PENDING_AGAIN, accessPoints, busiest, openFindings } from '#lib/wifi.js';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Section from '#lib/components/ui/Section.svelte';
 	import Tile from '#lib/components/ui/Tile.svelte';
@@ -41,6 +41,7 @@
 	let enabled = $state<'' | 'on' | 'off'>('');
 	let targets = $state<Set<string>>(new Set());
 
+	let soon: ReturnType<typeof setTimeout> | undefined;
 	async function load() {
 		try {
 			data = await more.wifiOverview();
@@ -48,11 +49,17 @@
 		} catch (e) {
 			error = (e as Error).message;
 		}
+		// Shown from the routers' reports while the access points answer: ask again shortly.
+		clearTimeout(soon);
+		if (data?.pending) soon = setTimeout(load, PENDING_AGAIN);
 	}
 	onMount(() => {
 		load();
 		const t = setInterval(load, 60_000);
-		return () => clearInterval(t);
+		return () => {
+			clearInterval(t);
+			clearTimeout(soon);
+		};
 	});
 
 	function open(kind: 'change' | 'add' | 'remove', net: WifiNetwork) {
@@ -152,6 +159,9 @@
 		{#each [0, 1, 2, 3] as i (i)}<div class="card h-24 animate-pulse"></div>{/each}
 	</div>
 {:else}
+	{#if data.pending}<p class="mb-3 text-meta text-muted">
+			Asking the access points for passwords, encryption and roaming…
+		</p>{/if}
 	<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 		<Tile
 			label="Networks"

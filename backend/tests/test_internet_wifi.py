@@ -151,6 +151,95 @@ async def test_a_wifi_reading_under_way_survives_its_invalidation(tmp_path, monk
     assert (await overview(request))["errors"] == {"new": "read"}
 
 
+async def test_a_slow_first_wifi_reading_does_not_hold_up_the_page(tmp_path, monkeypatch):
+    """No reading yet and an access point slow: after COLD_WAIT the routers' reports stand in,
+    nothing compared that wasn't read; the reading goes on and the next look has it."""
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from kastellan import wifi_api
+    from kastellan.auth_api import Who
+    from kastellan.config import Config, Role
+    from kastellan.hub import Hub
+    from kastellan.settings import Settings
+
+    hub = Hub(Settings(config=tmp_path / "config.yaml", data=tmp_path))
+    hub.config = Config.model_validate({"devices": {"ap": {"host": "ap", "openwrt": {}}}})
+    monkeypatch.setattr(hub, "ubus", lambda id: object())
+    monkeypatch.setattr(hub, "own_secret", lambda *args: "salt")
+    monkeypatch.setattr(wifi_api, "COLD_WAIT", 0.05)
+    radio = {
+        "name": "radio0",
+        "band": "5g",
+        "channel": 36,
+        "interfaces": [
+            {"section": "default_radio0", "ifname": "wlan0", "ssid": "Home", "mode": "ap", "clients": []}
+        ],
+    }
+    hub.monitor.status["ap"] = SimpleNamespace(router={"radios": [radio]}, fritz=None)
+    gate = asyncio.Event()
+    calls = []
+
+    async def survey(members, key):
+        calls.append(list(members))
+        await gate.wait()
+        entry = {"device": "ap", "section": "default_radio0", "radio": "radio0", "band": "5g"}
+        entry |= {"encryption": "sae", "key": "k"}
+        return {"errors": {}, "networks": [{"ssid": "Home", "on": [entry]}]}
+
+    monkeypatch.setattr(wifi_api.sync, "survey", survey)
+    overview = next(r.endpoint for r in wifi_api.router(hub).routes if r.path == "/api/wifi")
+    request = Request({"type": "http", "headers": [], "state": {"who": Who("admin", Role.ADMIN)}})
+    first = await overview(request)
+    assert first["pending"] is True
+    [net] = first["networks"]
+    assert net["ssid"] == "Home" and net["pending"] and net["security"] == []
+    assert not [f for f in first["findings"] if f["key"].startswith(("encryption:", "key:", "open:"))]
+    assert (await overview(request))["pending"] is True  # one reading under way, not a second
+    gate.set()
+    await asyncio.sleep(0.01)
+    second = await overview(request)
+    assert second["pending"] is False
+    assert second["networks"][0]["security"] == ["WPA3"]
+    assert calls == [["ap"]]
+
+
+async def test_the_hub_reads_wifi_ahead_once_and_after_its_own_changes(tmp_path, monkeypatch):
+    from kastellan import wifi_api
+    from kastellan.config import Config
+    from kastellan.hub import Hub
+    from kastellan.settings import Settings
+    from kastellan.vault import Locked
+
+    hub = Hub(Settings(config=tmp_path / "config.yaml", data=tmp_path))
+    hub.config = Config.model_validate({"devices": {"ap": {"host": "ap", "openwrt": {}}}})
+    monkeypatch.setattr(hub, "ubus", lambda id: object())
+    calls = []
+
+    async def survey(members, key):
+        calls.append(list(members))
+        return {"errors": {}, "networks": []}
+
+    monkeypatch.setattr(wifi_api.sync, "survey", survey)
+
+    def locked(*args):
+        raise Locked("kastellan")
+
+    monkeypatch.setattr(hub, "own_secret", locked)
+    wifi_api.router(hub)
+    assert hub.wifi_read_ahead is not None
+    hub.wifi_read_ahead()  # the ring locked: nothing asked, nothing raised
+    await asyncio.sleep(0.01)
+    assert calls == []
+    monkeypatch.setattr(hub, "own_secret", lambda *args: "salt")
+    hub.wifi_read_ahead()
+    await asyncio.sleep(0.01)
+    hub.wifi_read_ahead()  # already read: not again
+    await asyncio.sleep(0.01)
+    assert calls == [["ap"]]
+
+
 @pytest.fixture
 def pings(monkeypatch: pytest.MonkeyPatch):
     """Which addresses answer, and how fast."""
