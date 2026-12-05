@@ -179,6 +179,11 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     Changes go as streamed jobs; OpenWrt uses rollback, FRITZ!Box does not. `wifi_api.run`: a daily scan at
     `wifi.scan_at` (local time, default 04:00; null: only on request), marked done per day in
     `<data>/wifi/last-scheduled`, skipped if the hub starts more than two hours after it.
+    The live reading (uci wireless, FRITZ!Box key fingerprints) is cached `LIVE_FRESH`, stale
+    shown while a fresh one runs; with none, a look waits `COLD_WAIT` and then answers from the
+    routers' reports (`wifi.from_reports`: entries `pending`, no key/encryption findings, no
+    roaming; `pending: true`, the page asks again after `PENDING_AGAIN`). `hub.wifi_read_ahead`
+    reads at start (`READ_AHEAD_AFTER`) and after Kastellan's own Wi-Fi changes.
     Applying a channel plan scans again two minutes later. Clients with their radio link
     (`openwrt.client.assoc_client`: signal, SNR, rates both ways; FRITZ!Box: percent and speed)
     and what is off (`wifi.diagnose`); radios' regulatory `country` (one for all: `country_note`).

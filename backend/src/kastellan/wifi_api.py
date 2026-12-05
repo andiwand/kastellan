@@ -72,6 +72,8 @@ class PlanApply(BaseModel):
 
 LIVE_WAIT = 10.0  # seconds one access point may take
 LIVE_FRESH = 300.0  # seconds a reading is shown as it is (Kastellan's own changes end it sooner)
+COLD_WAIT = 2.0  # seconds a look waits for a first reading before the routers' reports stand in
+READ_AHEAD_AFTER = 45.0  # seconds after the hub starts (its first router polls) it reads ahead
 
 
 def router(hub: Hub) -> APIRouter:
@@ -102,6 +104,16 @@ def router(hub: Hub) -> APIRouter:
             st = hub.monitor.status.get(id)
             if st and st.fritz:
                 out[id] = st.fritz.get("wifi") or []
+        return out
+
+    def router_reports() -> dict[str, list[dict[str, Any]]]:
+        """Each OpenWrt device's radios with their networks, as its last report says."""
+        out = {}
+        for id in openwrt_ids():
+            st = hub.monitor.status.get(id)
+            radios = (st.router or {}).get("radios") if st else None
+            if radios:
+                out[id] = radios
         return out
 
     def router_settings() -> dict[str, dict[str, Any]]:
@@ -142,6 +154,7 @@ def router(hub: Hub) -> APIRouter:
                 return await work(say)
             finally:
                 invalidate()
+                read_ahead()
 
         return setup_run.stream_work(then_read_again, audit)
 
@@ -178,8 +191,8 @@ def router(hub: Hub) -> APIRouter:
         )
         return wifi.merge(parts), dict(found)
 
-    async def live(auto: bool = False) -> tuple[dict[str, Any], dict[tuple[str, int], str | None]]:
-        # A config reload or a locked ring must not leave old credentials' readings in use.
+    def current() -> None:
+        """A config reload or a locked ring must not leave old credentials' readings in use."""
         try:
             context = (id(hub.config), salt())
         except Exception:
@@ -188,11 +201,9 @@ def router(hub: Hub) -> APIRouter:
         if context != cache["context"]:
             invalidate()
             cache["context"] = context
-        age = time.monotonic() - cache["t"]
-        # Fresh enough, or the page refreshing on its own with nobody using it (it reads the
-        # access points anew when someone looks again): what is kept.
-        if cache["value"] is not None and (age < LIVE_FRESH or auto):
-            return cache["value"]
+
+    def begin() -> asyncio.Task[Any]:
+        """A fresh reading, unless one is under way."""
         if cache["task"] is None or cache["task"].done():
 
             async def refresh() -> tuple[dict[str, Any], dict[tuple[str, int], str | None]]:
@@ -203,18 +214,53 @@ def router(hub: Hub) -> APIRouter:
                 return value
 
             cache["task"] = hub.spawn(refresh(), name="Wi-Fi reading")
+        return cache["task"]
+
+    def read_ahead() -> None:
+        """Read now, so that the next look finds it (at the start, after Kastellan's own changes);
+        not while the ring is locked."""
+        if hub.demo:
+            return
+        try:
+            current()
+        except Exception:
+            return
+        if cache["value"] is None:
+            begin()
+
+    hub.wifi_read_ahead = read_ahead
+
+    async def live(auto: bool = False) -> tuple[dict[str, Any], dict[tuple[str, int], str | None]] | None:
+        """The live reading; None while a first one is still under way after COLD_WAIT (an access
+        point that doesn't answer takes LIVE_WAIT): the routers' reports stand in."""
+        current()
+        age = time.monotonic() - cache["t"]
+        # Fresh enough, or the page refreshing on its own with nobody using it (it reads the
+        # access points anew when someone looks again): what is kept.
+        if cache["value"] is not None and (age < LIVE_FRESH or auto):
+            return cache["value"]
+        task = begin()
         if cache["value"] is not None:  # stale: shown now, the fresh one comes with the next look
             return cache["value"]
-        return await asyncio.shield(cache["task"])
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), COLD_WAIT)
+        except TimeoutError:
+            return None
 
     @api.get("")
     async def overview(request: Request) -> dict[str, Any]:
         admin = who(request).is_admin
         fritz = fritz_networks()
+        pending = False  # the access points' own answer still under way (the page asks again)
         if hub.demo:
             survey, keys = demo_more.WIFI_SURVEY, {}
         else:
-            survey, keys = await live(auto=request.headers.get("x-kastellan-auto") == "1")
+            reading = await live(auto=request.headers.get("x-kastellan-auto") == "1")
+            if reading is None:
+                pending = True
+                survey, keys = wifi.from_reports(router_reports()), {}
+            else:
+                survey, keys = reading
         settings = router_settings()
         all_scans = scans.all(time.time() - 7 * 86400)
         radios = wifi.radios_from(settings, all_scans, fritz)
@@ -270,14 +316,15 @@ def router(hub: Hub) -> APIRouter:
         country_note = wifi.country_note(countries, [r for r in radio_rows if r["kind"] == "openwrt"])
         errors = survey.get("errors") or {}
         found = wifi.findings(
-            networks=networks,
+            # Not yet read: no password or encryption to compare, no roaming to check.
+            networks=[n for n in networks if not n.get("pending")],
             radios=radio_rows,
             clients=clients,
             errors=errors,
             country=country_note,
             meshes=survey.get("mesh") or [],
             fritz_mesh=fritz_meshes(),
-            roaming=roaming_checks(survey),
+            roaming={} if pending else roaming_checks(survey),
             scanned=bool(all_scans),
             names={id: hub.config.label(id) for id in hub.config.devices},
         )
@@ -293,6 +340,7 @@ def router(hub: Hub) -> APIRouter:
             "plans": scans.plans()[-5:],
             "scanning": sorted(hub.wifi_scanning),
             "scan_at": hub.config.wifi.scan_at,
+            "pending": pending,
         }
         return view if admin else wifi.over_the_air(view)
 
@@ -451,6 +499,7 @@ def router(hub: Hub) -> APIRouter:
             audit(outcome=f"failed: {str(e)[:120]}")
             raise HTTPException(400 if isinstance(e, ValueError) else 502, str(e)[:300]) from e
         invalidate()
+        read_ahead()
         audit(outcome="done")
         return {"done": True}
 
@@ -709,6 +758,9 @@ async def run(hub: Hub) -> None:
     """The daily scan at `wifi.scan_at` (a quiet hour), if any radio may scan."""
     log = logging.getLogger(__name__)
     marker = hub.wifi_scans.folder / "last-scheduled"
+    await asyncio.sleep(READ_AHEAD_AFTER)
+    if hub.wifi_read_ahead:  # the first look after a restart finds the access points read
+        hub.wifi_read_ahead()
     while True:
         await asyncio.sleep(60)
         if hub.demo:

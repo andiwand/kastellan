@@ -210,6 +210,8 @@ class Hub:
         self.internet = Internet(data / "internet")  # the internet connection (internet.py)
         self.wifi_scans = Scans(data / "wifi")  # what the radios heard (wifi.py)
         self.wifi_scanning: set[str] = set()  # devices scanning now
+        # The Wi-Fi page's live reading, begun ahead of a look (wifi_api.router sets it).
+        self.wifi_read_ahead: Callable[[], None] | None = None
         self._demo_filled = False  # the demo's week of vitals is in (for the charts)
         if self.demo:
             demo_more.seed(self)
