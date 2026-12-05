@@ -6,7 +6,7 @@
 
 services:
   kastellan:
-    image: ghcr.io/andiwand/kastellan:0.19.0
+    image: ghcr.io/andiwand/kastellan:0.19.1
     # build: . # or build it from this checkout
     container_name: kastellan
     restart: unless-stopped
