@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.20.0 (2026-12-21)
+
 Issues you can't do anything about can be dismissed (admins): Dismiss takes one off Needs
 attention and out of every count and badge, and Kastellan sends no more messages about it, not
 even when it gets worse or resolves. It stays dismissed until you restore it from "N issues
