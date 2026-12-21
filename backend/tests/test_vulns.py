@@ -292,3 +292,41 @@ async def test_patch_confidence_survives_cache_and_distro_lookups(tmp_path) -> N
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(503))) as client:
         [cached] = await Sources(tmp_path).lookup(client, from_software("OpenSSH", "10.6"))
         assert cached.confidence == "patch"
+
+
+def test_cves_whose_ranges_miss_the_version_are_dropped() -> None:
+    """NVD answered these for OpenSSH 10.6 (December 2026), none of whose entries covers 10.6."""
+
+    def cve(id: str, *matches: dict) -> dict:
+        nodes = [{"operator": "OR", "cpeMatch": list(matches)}]
+        return {"cve": {"id": id, "configurations": [{"nodes": nodes}]}}
+
+    data = {
+        "vulnerabilities": [
+            cve(
+                "CVE-2023-38408",
+                {**RANGE, "versionEndExcluding": "9.3"},
+                {**PLAIN, "criteria": f"{OPENSSH}:9.3:p1:*:*:*:*:*:*"},
+            ),
+            cve("CVE-2020-14145", {**RANGE, "versionStartIncluding": "5.7", "versionEndExcluding": "8.4"}),
+            cve(
+                "CVE-2024-6387",
+                {
+                    **RANGE,
+                    "versionStartIncluding": "8.6",
+                    "versionEndIncluding": "9.8",
+                    "versionEndExcluding": None,
+                },
+            ),
+            cve("CVE-2025-26466", {**PLAIN, "criteria": f"{OPENSSH}:9.8:-:*:*:*:*:*:*"}),
+            *sshhole(RANGE, PLAIN, P1)["vulnerabilities"],
+            {"cve": {"id": "CVE-2026-1", "configurations": []}},  # not analysed yet: kept
+            cve("CVE-2026-2", ALPINE),  # nothing about OpenSSH: kept
+        ]
+    }
+    ids = lambda version: [f.id for f in vulns.parse_nvd(data, cpe_of(version))]  # noqa: E731
+    assert ids("10.6") == ["CVE-2026-123158", "CVE-2026-1", "CVE-2026-2"]
+    assert ids("10.6p2") == ["CVE-2026-1", "CVE-2026-2"]  # 10.6 and 10.6p1 named, p2 not
+    assert "CVE-2023-38408" in ids("9.2p1") and "CVE-2024-6387" in ids("9.8p1")
+    assert "CVE-2025-26466" in ids("9.8") and "CVE-2025-26466" not in ids("9.7")
+    assert len(vulns.parse_nvd(data)) == 7  # nothing asked, nothing dropped

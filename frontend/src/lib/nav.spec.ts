@@ -18,6 +18,7 @@ const issue = (area: Issue['area'], tone: Issue['tone'] = 'warning'): Issue => (
 const attention = (issues: Issue[], more: Partial<Attention> = {}): Attention => ({
 	issues,
 	count: issues.length,
+	dismissed: [],
 	tone: issues.some((i) => i.tone === 'critical') ? 'critical' : issues.length ? 'warning' : 'good',
 	problemDevices: [],
 	updates: [],

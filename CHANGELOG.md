@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Issues you can't do anything about can be dismissed (admins): Dismiss takes one off Needs
+attention and out of every count and badge, and Kastellan sends no more messages about it, not
+even when it gets worse or resolves. It stays dismissed until you restore it from "N issues
+dismissed" under the list.
+
+Vulnerabilities no longer list CVEs that don't apply to the version that runs. NVD answered
+OpenSSH 10.6 with CVE-2023-38408 ("before 9.3"), CVE-2020-15778 and four more, and Kastellan
+took its word for it. Now every CVE is checked against the versions NVD itself names as
+affected. Cached answers are looked up again.
+
 ## 0.19.1 (2026-12-05)
 
 The Wi-Fi page and a device's Wi-Fi tab open at once after Kastellan restarts. The first look

@@ -1,7 +1,9 @@
-"""Alarms over HTTP: the open ones, acknowledging, muting a device, maintenance, a test notification."""
+"""Alarms over HTTP: the open ones, acknowledging, dismissing, muting a device, maintenance, a test
+notification."""
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -22,6 +24,19 @@ class Ack(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class Dismiss(BaseModel):
+    note: str = Field(default="", max_length=500)
+    # For an issue that isn't an alarm (the page's own: updates:<device>:security, ...), what it
+    # said, so the list of dismissed issues can name it; an alarm's own title wins.
+    title: str = Field(default="", max_length=300)
+    device: str | None = Field(default=None, max_length=100)
+
+
+# An issue's key as alarms.py and attention.ts make them: printable, bounded.
+DISMISSABLE_KEY = re.compile(r"^[a-z]+:[^\x00-\x1f\x7f]{1,300}$")
+MAX_DISMISSED = 2000
+
+
 class Mute(BaseModel):
     minutes: int = Field(ge=0, le=60 * 24 * 30)  # 0 unmutes
 
@@ -40,6 +55,7 @@ def router(hub: Hub) -> APIRouter:
         return {
             "open": [asdict(a) for a in hub.alarms.open.values()],
             "muted": hub.alarms.muted_now(now),
+            "dismissed": hub.alarms.dismissed,
             "maintenance": {
                 k: asdict(a) for k, a in maintenance.active(hub.config, now, hub.alarms.maintenance).items()
             },
@@ -66,6 +82,26 @@ def router(hub: Hub) -> APIRouter:
             raise HTTPException(404, "no such open alarm")
         hub.audit.record("alarm.ack", w.user, client_address(request.scope), alarm=key, note=body.note)
         return asdict(alarm)
+
+    @api.post("/alarms/{key:path}/dismiss")
+    def dismiss(key: str, body: Dismiss, request: Request) -> dict[str, Any]:
+        """Set an issue aside for good: off the list, no messages, until it is restored."""
+        w = require_admin(request)
+        if not DISMISSABLE_KEY.fullmatch(key):
+            raise HTTPException(400, "not an issue's key")
+        if key not in hub.alarms.dismissed and len(hub.alarms.dismissed) >= MAX_DISMISSED:
+            raise HTTPException(400, f"{MAX_DISMISSED} issues dismissed already; restore some first")
+        entry = hub.alarms.dismiss(key, w.user, body.note, body.title, body.device, datetime.now(UTC))
+        hub.audit.record("alarm.dismiss", w.user, client_address(request.scope), alarm=key, note=body.note)
+        return {"key": key, **entry}
+
+    @api.delete("/alarms/{key:path}/dismiss")
+    def restore(key: str, request: Request) -> dict[str, Any]:
+        w = require_admin(request)
+        if not hub.alarms.restore(key, w.user, datetime.now(UTC)):
+            raise HTTPException(404, "not dismissed")
+        hub.audit.record("alarm.restore", w.user, client_address(request.scope), alarm=key)
+        return {"key": key}
 
     @api.post("/devices/{id}/mute")
     def mute(id: str, body: Mute, request: Request) -> dict[str, Any]:

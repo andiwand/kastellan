@@ -650,6 +650,10 @@ class Alarms:
         # Maintenance started from the app: device → {until, reason, by} (maintenance.py).
         self.maintenance: dict[str, dict[str, Any]] = {}
         self.seen_events: dict[str, str] = {}  # info events already sent: key → when
+        # Issues set aside by a person: key → {by, at, note, title, device}. Kept until restored,
+        # whether the alarm resolves and comes back or not; the key can be an alarm's or one of
+        # the page's own issues (attention.ts: updates:<device>:security, ...).
+        self.dismissed: dict[str, dict[str, Any]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -659,6 +663,7 @@ class Alarms:
             self.muted = {k: datetime.fromisoformat(v) for k, v in data.get("muted", {}).items()}
             self.maintenance = data.get("maintenance", {})
             self.seen_events = data.get("seen_events", {})
+            self.dismissed = data.get("dismissed", {})
         except (OSError, ValueError, TypeError) as e:
             if self.path.exists():
                 log.warning("cannot read %s (%s); starting without open alarms", self.path, e)
@@ -669,6 +674,7 @@ class Alarms:
             "muted": {k: v.isoformat() for k, v in self.muted.items()},
             "maintenance": self.maintenance,
             "seen_events": self.seen_events,
+            "dismissed": self.dismissed,
         }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -733,7 +739,8 @@ class Alarms:
         removed). `held`: devices in maintenance: their alarms open without a message, which is
         sent when the maintenance ends with the problem still there (one that ends before is
         never heard of). `remind`: an alarm nobody acknowledged is said again this often (not
-        info, not while held or muted). Returns what to send."""
+        info, not while held or muted). A dismissed alarm is kept, but never sent: not when it
+        opens, gets worse, is due again or resolves. Returns what to send."""
         messages: list[Message] = []
         quiet = quiet or set()
         held = held or set()
@@ -757,7 +764,7 @@ class Alarms:
                 )
                 self.open[key] = alarm
                 self._log({"time": alarm.opened, "what": "opened", **asdict(alarm)})
-                if not alarm.held:
+                if not alarm.held and key not in self.dismissed:
                     messages.append(Message(p.severity, p.title, _body(p), p.device))
                 changed = True
             else:
@@ -768,12 +775,19 @@ class Alarms:
                     # The maintenance is over and it is still wrong: now it is news.
                     alarm.held = False
                     alarm.reminded = now.isoformat(timespec="seconds")  # reminders count from now
-                    messages.append(Message(p.severity, p.title, _body(p, after_maintenance=True), p.device))
+                    if key not in self.dismissed:
+                        messages.append(
+                            Message(p.severity, p.title, _body(p, after_maintenance=True), p.device)
+                        )
                     self._log(
                         {"time": now.isoformat(timespec="seconds"), "what": "released", **asdict(alarm)}
                     )
                     changed = True
-                elif p.severity.rank > Severity(alarm.severity).rank and not alarm.held:
+                elif (
+                    p.severity.rank > Severity(alarm.severity).rank
+                    and not alarm.held
+                    and key not in self.dismissed
+                ):
                     # Worse than when it opened (a CVE became known as exploited): say so again.
                     alarm.severity = p.severity.value
                     messages.append(Message(p.severity, p.title, _body(p), p.device))
@@ -786,7 +800,12 @@ class Alarms:
                 if (alarm.severity, alarm.title, alarm.hidden, alarm.detail, alarm.gone_since) != fresh:
                     alarm.severity, alarm.title, alarm.hidden, alarm.detail, alarm.gone_since = fresh
                     changed = True
-                if remind and self._due(alarm, now, remind) and p.device not in quiet | held:
+                if (
+                    remind
+                    and self._due(alarm, now, remind)
+                    and p.device not in quiet | held
+                    and key not in self.dismissed
+                ):
                     alarm.reminded = now.isoformat(timespec="seconds")
                     hours = _hours(now - datetime.fromisoformat(alarm.since or alarm.opened))
                     body = f"for {hours}, not acknowledged" + (f" · {p.detail}" if p.detail else "")
@@ -796,7 +815,7 @@ class Alarms:
         for key, alarm in list(self.open.items()):
             if key in current:
                 continue
-            silent = key in folded or alarm.device in quiet | held or alarm.held
+            silent = key in folded or alarm.device in quiet | held or alarm.held or key in self.dismissed
             if not silent:
                 if alarm.gone_since is None:
                     alarm.gone_since = now.isoformat(timespec="seconds")
@@ -908,6 +927,32 @@ class Alarms:
         self._log({"time": alarm.acknowledged_at, "what": "acknowledged", **asdict(alarm)})
         self.save()
         return alarm
+
+    def dismiss(
+        self, key: str, user: str | None, note: str, title: str, device: str | None, now: datetime
+    ) -> dict[str, Any]:
+        """Set an issue aside: off the list of what needs attention, and never sent again."""
+        alarm = self.open.get(key)
+        entry = {
+            "by": user or "?",
+            "at": now.isoformat(timespec="seconds"),
+            "note": note[:500],
+            "title": (alarm.title if alarm else title)[:300],
+            "device": alarm.device if alarm else device,
+        }
+        self.dismissed[key] = entry
+        self._log({"time": entry["at"], "what": "dismissed", "key": key, **entry})
+        self.save()
+        return entry
+
+    def restore(self, key: str, user: str | None, now: datetime) -> bool:
+        """Back on the list (and sent again from its next change on)."""
+        entry = self.dismissed.pop(key, None)
+        if entry is None:
+            return False
+        self._log({"time": now.isoformat(timespec="seconds"), "what": "restored", "key": key, "by": user})
+        self.save()
+        return True
 
     def muted_now(self, now: datetime) -> dict[str, datetime]:
         """The devices muted now, and until when; mutes that have ended are forgotten."""

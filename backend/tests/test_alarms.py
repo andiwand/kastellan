@@ -132,6 +132,21 @@ def test_acknowledge(tmp_path: Path) -> None:
     assert Alarms(tmp_path).open["down:router"].acknowledged_note == "power cut, on it"
 
 
+def test_a_dismissed_alarm_stays_open_and_quiet(tmp_path: Path) -> None:
+    alarms = Alarms(tmp_path)
+    alarms.dismiss("down:router", "ada", "can't fix it", "", None, NOW)  # before it even opens
+    assert alarms.update(problems({"router": ["ping"]}), NOW) == []  # opened, not sent
+    assert "down:router" in alarms.open
+    later = NOW + timedelta(days=2)
+    assert alarms.update(problems({"router": ["ping"]}), later, remind=timedelta(hours=1)) == []
+    assert alarms.update([], later) == []  # resolves silently
+    assert "down:router" not in alarms.open
+    saved = Alarms(tmp_path).dismissed["down:router"]  # kept beyond the alarm
+    assert saved["by"] == "ada" and saved["note"] == "can't fix it"
+    assert alarms.restore("down:router", "ada", later) and not alarms.restore("down:router", "ada", later)
+    assert [m.title for m in alarms.update(problems({"router": ["ping"]}), later)] == ["router is down"]
+
+
 def local(hour: int, minute: int = 0) -> datetime:
     """A time of day where the hub runs (quiet hours are local)."""
     return datetime(2026, 1, 15, hour, minute).astimezone()

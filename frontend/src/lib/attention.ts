@@ -12,7 +12,10 @@ import { updatesOf, type Update } from './updates';
  *   `down_after` (3 min) and skips muted devices and those in maintenance, the list doesn't wait
  *   (but leaves muted and maintained devices out too);
  * - an update that matters: security updates for system packages, firmware out of support
- *   (usually an alarm already). Other updates are counted (`updates`), not issues. */
+ *   (usually an alarm already). Other updates are counted (`updates`), not issues.
+ *
+ * An issue someone dismissed (`alarms.dismissed`, by key: nothing they can do about it) is in
+ * `dismissed` instead: not listed, not counted, no badge. */
 
 export type IssueTone = 'critical' | 'warning';
 
@@ -46,6 +49,7 @@ export interface Issue {
 export interface Attention {
 	issues: Issue[]; // critical first, then the newest first
 	count: number; // issues.length: the headline's number
+	dismissed: Issue[]; // there now, but set aside (in the same order)
 	tone: 'good' | IssueTone; // the worst issue's
 	/** Devices whose state needs attention (down or degraded and meant to be on): the Devices
 	 * badge, the same set as the device list's Problems filter. */
@@ -222,10 +226,13 @@ export function attentionOf(devices: Device[], alarms: Alarms | null, now = Date
 	const rank = (i: Issue) => (i.tone === 'critical' ? 0 : 1);
 	const time = (i: Issue) => (i.since ? Date.parse(i.since) : 0);
 	issues.sort((a, b) => rank(a) - rank(b) || time(b) - time(a) || a.title.localeCompare(b.title));
+	const aside = alarms?.dismissed ?? {};
+	const shown = issues.filter((i) => !aside[i.key]);
 	return {
-		issues,
-		count: issues.length,
-		tone: issues[0]?.tone ?? 'good',
+		issues: shown,
+		count: shown.length,
+		dismissed: issues.filter((i) => aside[i.key]),
+		tone: shown[0]?.tone ?? 'good',
 		problemDevices,
 		updates
 	};

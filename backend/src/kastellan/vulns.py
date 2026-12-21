@@ -46,7 +46,7 @@ NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 OSV_URL = "https://api.osv.dev/v1/query"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 CACHE_SECONDS = 24 * 3600
-CACHE_SCHEMA = 2  # confidence depends on CPE update fields and range boundaries
+CACHE_SCHEMA = 3  # 2: confidence from CPE update fields and ranges; 3: findings checked against ranges
 MAX_BYTES = 20 * 1024 * 1024
 DISTROS = tuple(d.lower() for d in software.DISTROS)
 
@@ -264,13 +264,45 @@ def _patch_level_only(cve: dict[str, Any], asked: str | None) -> bool:
     return patch
 
 
+def _applies(cve: dict[str, Any], asked: str | None) -> bool:
+    """Whether an affected entry for the asked product covers its version. NVD's own matching
+    isn't enough: asked for OpenSSH 10.6, it answered CVE-2023-38408 ("before 9.3"),
+    CVE-2020-15778 ("before 8.3") and others, as if it compared "10.6" and "9.3" as text. A CVE
+    without any entry for the product (or with one we can't read) is kept: no evidence either way."""
+    parts = (asked or "").split(":")
+    if len(parts) < 7:
+        return True
+    version = _version_parts(parts[5])
+    if version is None:
+        return True
+    any_update = parts[6] in ("-", "*")  # "-": the banner didn't say its patch level
+    seen = False
+    for match in _cpe_matches(cve):
+        c = str(match.get("criteria") or "").split(":")
+        if not match.get("vulnerable") or len(c) < 7 or c[2:5] != parts[2:5]:
+            continue
+        seen = True
+        if c[5] == "*":
+            if _range_coverage(match, version[0])[0]:
+                return True
+            continue
+        listed = _version_parts(c[5])
+        if listed is None:
+            return True
+        update = listed[1] or c[6]
+        if listed[0] == version[0] and (any_update or update in ("*", parts[6])):
+            return True
+    return not seen
+
+
 def parse_nvd(data: dict[str, Any], asked: str | None = None) -> list[Finding]:
-    """`asked`: the CPE the question was for (decides `patch_level`)."""
+    """`asked`: the CPE the question was for (decides `patch_level`, and drops CVEs none of
+    whose entries cover its version)."""
     out = []
     for item in data.get("vulnerabilities") or []:
         cve = (item or {}).get("cve") or {}
         cid = str(cve.get("id") or "")
-        if not cid.startswith("CVE-"):
+        if not cid.startswith("CVE-") or not _applies(cve, asked):
             continue
         metrics = cve.get("metrics") or {}
         score = None

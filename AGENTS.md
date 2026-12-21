@@ -64,7 +64,8 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     down `down_after` seconds, warning for a down service; a down device folds in the devices
     behind it. `Alarms` keeps open ones in `<data>/alarms.json`, logs to `<data>/alarms.log`,
     sends info events once. `notify.py`: ntfy, webhooks, Gotify, Telegram, e-mail and web push,
-    with `min` and `quiet` hours (critical always). `alarms_api.py`: list, acknowledge, mute,
+    with `min` and `quiet` hours (critical always). `alarms_api.py`: list, acknowledge, dismiss (`Alarms.dismissed`, by issue key, kept until
+    restored: off the attention list, never sent), mute,
     test. The hub evaluates every 30 s.
   - Web push: `push.py` (VAPID key `<data>/push/vapid.pem`, or the key ring entry `push/vapid`, subscriptions per user, aes128gcm
     via http-ece, 404/410 drop a browser), `push_api.py` (signed-in people, observers too: `OWN`
@@ -73,7 +74,8 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
   - Version-log keys starting with `@` are not checks: `@firmware`, `@container <key>`.
   - `vulns.py`: products (`from_software`, `from_image`; CPE for NVD, ecosystem/package for
     OSV) and `Sources` (NVD with its rate limit, OSV, CISA KEV; cached a day in `<data>/vulns/`).
-    `None` from a lookup means "couldn't ask", never "safe". A missing patch level is `-` in a
+    `None` from a lookup means "couldn't ask", never "safe". `parse_nvd` drops a CVE none of whose entries for the
+    product covers the version (`_applies`: NVD's own matching returned "before 9.3" for 10.6). A missing patch level is `-` in a
     CPE, never `*` (that matched 29 CVEs for OpenSSH 9.8 instead of 1). A distribution's package
     revision makes NVD findings `confidence="upstream"`; an unknown patch level with
     patch-specific NVD entries or bounds becomes `confidence="patch"` unless an applicable
@@ -537,7 +539,7 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     alarmed yet, security updates and firmware out of support) and every count from it:
     `store.attention` has `issues`, `count` (the overview headline = the list's length), `tone`,
     `problemDevices` (the Devices badge = the list's Problems filter) and `updates` (the Updates
-    page and badge). Read it; never recount alarms, down checks or updates on a page. An issue
+    page and badge); `dismissed` holds the issues set aside by key (`alarms.dismissed`), uncounted. Read it; never recount alarms, down checks or updates on a page. An issue
     has an `area` (storage, services, backups, …) and an `href` to the device page's section
     (`#services`, `#storage`, `#software`, `#backups`, `#vulnerabilities`).
   - `src/lib/states.ts`: the State vocabulary, one capitalized word and one tone (good, warning,

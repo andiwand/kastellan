@@ -6,6 +6,7 @@
 	import { statusOf, type Status } from '#lib/status.js';
 	import { ago } from '#lib/format.js';
 	import { attentionHeadline, count } from '#lib/glossary.js';
+	import type { Issue } from '#lib/attention.js';
 	import { areasOf, fleetCounts, internetStrip, type AreaId, type Read } from '#lib/overview.js';
 	import DeviceList from '#lib/components/DeviceList.svelte';
 	import ActivityEntryItem from '#lib/components/ActivityEntryItem.svelte';
@@ -110,6 +111,20 @@
 		}
 		store.refreshHistory();
 	}
+
+	// Dismissed: nothing anyone here can do about it (alarms.py `dismissed`). Off the list and
+	// never sent, until restored from the list below it.
+	let showDismissed = $state(false);
+	async function setAside(issue: Issue, aside: boolean) {
+		try {
+			if (aside) await api.dismiss(issue.key, issue.title, issue.device);
+			else await api.restore(issue.key);
+			ackError = null;
+		} catch (e) {
+			ackError = (e as Error).message;
+		}
+		await store.refreshHistory();
+	}
 </script>
 
 {#snippet fine()}
@@ -169,7 +184,7 @@
 
 	<div class="grid gap-x-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="min-w-0">
-			{#if attention.count}
+			{#if attention.count || attention.dismissed.length}
 				<Section
 					title="Needs attention"
 					count={attention.count}
@@ -181,38 +196,89 @@
 					{#if ackError}
 						<p class="mb-2 text-meta" style:color="var(--critical-text)">{ackError}</p>
 					{/if}
-					<ul class="card divide-y divide-line">
-						{#each attention.issues as issue (issue.key)}
-							{@const alarm = issue.alarm}
-							<IssueRow
-								tone={issue.tone}
-								title={issue.title}
-								detail={issue.detail}
-								meta={issue.since ? ago(issue.since, store.now) : undefined}
-								href={issue.href}
-								note={alarm?.acknowledged_by
-									? `${alarm.acknowledged_by} is on it${alarm.acknowledged_note ? `: ${alarm.acknowledged_note}` : ''}`
-									: alarm?.held
-										? 'in maintenance · not sent'
-										: undefined}
+					{#if attention.count}<ul class="card divide-y divide-line">
+							{#each attention.issues as issue (issue.key)}
+								{@const alarm = issue.alarm}
+								<IssueRow
+									tone={issue.tone}
+									title={issue.title}
+									detail={issue.detail}
+									meta={issue.since ? ago(issue.since, store.now) : undefined}
+									href={issue.href}
+									note={alarm?.acknowledged_by
+										? `${alarm.acknowledged_by} is on it${alarm.acknowledged_note ? `: ${alarm.acknowledged_note}` : ''}`
+										: alarm?.held
+											? 'in maintenance · not sent'
+											: undefined}
+								>
+									{#snippet action()}
+										{#if alarm && !alarm.acknowledged_by}
+											<button
+												onclick={() => acknowledge(alarm.key)}
+												disabled={!admin}
+												title={admin ? 'Say you are on it: no more reminders' : 'Admins only'}
+												class="btn btn-sm text-muted disabled:opacity-50"
+											>
+												Acknowledge
+											</button>
+										{:else if issue.area === 'updates' && !alarm}
+											<a href="/updates" class="btn btn-sm text-muted">Updates</a>
+										{/if}
+										{#if admin}
+											<button
+												onclick={() => setAside(issue, true)}
+												title="Nothing to be done about it: hide it here and send no more messages about it, until you restore it"
+												class="btn btn-sm text-muted"
+											>
+												Dismiss
+											</button>
+										{/if}
+									{/snippet}
+								</IssueRow>
+							{/each}
+						</ul>{/if}
+					{#if attention.dismissed.length}
+						<div class="card mt-3">
+							<button
+								onclick={() => (showDismissed = !showDismissed)}
+								aria-expanded={showDismissed}
+								class="flex w-full items-center gap-2 px-5 py-3 text-left text-body text-muted transition-colors hover:bg-surface-2/70 hover:text-text"
 							>
-								{#snippet action()}
-									{#if alarm && !alarm.acknowledged_by}
-										<button
-											onclick={() => acknowledge(alarm.key)}
-											disabled={!admin}
-											title={admin ? 'Say you are on it: no more reminders' : 'Admins only'}
-											class="btn btn-sm text-muted disabled:opacity-50"
+								<ChevronDown
+									class="size-4 shrink-0 transition-transform {showDismissed ? 'rotate-180' : ''}"
+								/>
+								{count(attention.dismissed.length, 'issue')} dismissed
+							</button>
+							{#if showDismissed}
+								<ul class="divide-y divide-line border-t border-line">
+									{#each attention.dismissed as issue (issue.key)}
+										{@const aside = store.alarms?.dismissed?.[issue.key]}
+										<IssueRow
+											tone={issue.tone}
+											title={issue.title}
+											detail={issue.detail}
+											href={issue.href}
+											note={aside
+												? `dismissed by ${aside.by} ${ago(aside.at, store.now)}${aside.note ? `: ${aside.note}` : ''}`
+												: undefined}
 										>
-											Acknowledge
-										</button>
-									{:else if issue.area === 'updates' && !alarm}
-										<a href="/updates" class="btn btn-sm text-muted">Updates</a>
-									{/if}
-								{/snippet}
-							</IssueRow>
-						{/each}
-					</ul>
+											{#snippet action()}
+												{#if admin}
+													<button
+														onclick={() => setAside(issue, false)}
+														title="Back on the list, and messages again from its next change"
+														class="btn btn-sm text-muted"
+													>
+														Restore
+													</button>
+												{/if}
+											{/snippet}
+										</IssueRow>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					{/if}
 				</Section>
 			{/if}
 

@@ -572,9 +572,19 @@ export interface Backup {
 	state: 'ok' | 'failed' | 'late' | 'waiting';
 }
 
+/** An issue set aside for good (alarms.py `dismissed`): off the list, never sent. */
+export interface Dismissal {
+	by: string;
+	at: string;
+	note: string;
+	title: string;
+	device: string | null;
+}
+
 export interface Alarms {
 	open: Alarm[];
 	muted: Record<string, string>;
+	dismissed?: Record<string, Dismissal>; // by issue key
 	maintenance?: Record<string, InMaintenance>;
 	windows?: MaintenanceWindowInfo[];
 	channels: number;
@@ -2062,6 +2072,14 @@ export const api = {
 	rotateCancel: () => call<{ rotation: null }>('POST', '/ssh/rotate/cancel'),
 	acknowledge: (key: string, note = '') =>
 		call<Alarm>('POST', `/alarms/${encodeURIComponent(key)}/ack`, { note }),
+	dismiss: (key: string, title: string, device: string | null, note = '') =>
+		call<Dismissal & { key: string }>('POST', `/alarms/${encodeURIComponent(key)}/dismiss`, {
+			note,
+			title,
+			device
+		}),
+	restore: (key: string) =>
+		call<{ key: string }>('DELETE', `/alarms/${encodeURIComponent(key)}/dismiss`),
 	push: () =>
 		get<{
 			public_key: string;

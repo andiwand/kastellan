@@ -71,6 +71,26 @@ it('lists a down service once: by its alarm when there is one, else by its check
 	expect(early.problemDevices.map((d) => d.id)).toEqual(['nas']);
 });
 
+it('sets dismissed issues aside: not listed, not counted, still known', () => {
+	const by = { by: 'ada', at: '2026-12-01T10:00:00Z', note: '', title: '', device: null };
+	const wifi3 = device('wifi3');
+	const a = attentionOf(
+		[wifi3],
+		alarms(
+			[
+				alarm('vuln:wifi3:service ssh:CVE-2026-123158', 'wifi3', { severity: 'critical' }),
+				alarm('host:wifi3:memory', 'wifi3')
+			],
+			{ dismissed: { 'vuln:wifi3:service ssh:CVE-2026-123158': by, 'gone:key': by } }
+		)
+	);
+	expect(a.issues.map((i) => i.key)).toEqual(['host:wifi3:memory']);
+	expect(a.count).toBe(1);
+	expect(a.tone).toBe('warning'); // the critical one is aside
+	expect(a.dismissed.map((i) => i.key)).toEqual(['vuln:wifi3:service ssh:CVE-2026-123158']);
+	expect(issuesOf(a, 'wifi3')).toHaveLength(1);
+});
+
 it('shows a down service as critical, like its check', () => {
 	expect(alarmTone({ key: 'service:nas:jellyfin', severity: 'warning' })).toBe('critical');
 	expect(alarmTone({ key: 'cert:nas:web', severity: 'warning' })).toBe('warning');
