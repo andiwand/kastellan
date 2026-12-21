@@ -132,6 +132,24 @@ def test_acknowledge(tmp_path: Path) -> None:
     assert Alarms(tmp_path).open["down:router"].acknowledged_note == "power cut, on it"
 
 
+@pytest.mark.parametrize(
+    "key, ok",
+    [
+        ("hubbackup", True),  # Kastellan's own backup: no colon
+        ("vuln:sv1:service ssh:CVE-2026-123158", True),
+        ("updates:wifi3:security", True),
+        ("", False),
+        ("Hub", False),
+        ("down:a\nb", False),
+        ("down:" + "x" * 301, False),
+    ],
+)
+def test_which_keys_can_be_dismissed(key: str, ok: bool) -> None:
+    from kastellan.alarms_api import DISMISSABLE_KEY
+
+    assert bool(DISMISSABLE_KEY.fullmatch(key)) is ok
+
+
 def test_a_dismissed_alarm_stays_open_and_quiet(tmp_path: Path) -> None:
     alarms = Alarms(tmp_path)
     alarms.dismiss("down:router", "ada", "can't fix it", "", None, NOW)  # before it even opens

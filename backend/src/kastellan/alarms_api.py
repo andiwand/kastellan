@@ -32,8 +32,9 @@ class Dismiss(BaseModel):
     device: str | None = Field(default=None, max_length=100)
 
 
-# An issue's key as alarms.py and attention.ts make them: printable, bounded.
-DISMISSABLE_KEY = re.compile(r"^[a-z]+:[^\x00-\x1f\x7f]{1,300}$")
+# An issue's key as alarms.py and attention.ts make them ("hubbackup", "vuln:sv1:service ssh:CVE-…"):
+# a word, maybe more after a colon; printable, bounded.
+DISMISSABLE_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,40}(:[^\x00-\x1f\x7f]{1,300})?$")
 MAX_DISMISSED = 2000
 
 

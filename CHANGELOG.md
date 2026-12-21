@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.20.1 (2026-12-21)
+
+"Kastellan's own backup is failing" can be dismissed too: dismissing it was refused with "not
+an issue's key", because its key has no part after a colon.
+
 ## 0.20.0 (2026-12-21)
 
 Issues you can't do anything about can be dismissed (admins): Dismiss takes one off Needs
