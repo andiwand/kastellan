@@ -1,4 +1,4 @@
-import type { Backup, Container, PrinterReading, SignIn, VpnServer } from './api';
+import type { Backup, Container, EthernetPort, PrinterReading, SignIn, VpnServer } from './api';
 import { statusLabel, type Status } from './status';
 
 /** The one vocabulary of states: every state Kastellan shows is a word from here with one tone,
@@ -104,6 +104,16 @@ export function printerState(
 	if (p.state === 'printing') return { word: 'Printing', tone: 'good' };
 	if (p.state === 'idle') return { word: 'Ready', tone: 'good' };
 	return { word: 'Unknown', tone: 'neutral' };
+}
+
+/** An Ethernet port: whether something is linked there, as fast as it should be. */
+export function portState(p: Pick<EthernetPort, 'up' | 'enabled' | 'slow' | 'errors'>): State {
+	if (!p.enabled) return { word: 'Disabled', tone: 'neutral' };
+	if (!p.up) return { word: 'No link', tone: 'neutral' };
+	if (p.slow) return { word: 'Slow', tone: 'warning', title: 'Slower than it should link' };
+	if (p.errors)
+		return { word: 'Errors', tone: 'warning', title: `${p.errors} bad packets in two hours` };
+	return { word: 'Linked', tone: 'good' };
 }
 
 /** A VPN server: runs, stopped, or Kastellan couldn't read it (lately). */

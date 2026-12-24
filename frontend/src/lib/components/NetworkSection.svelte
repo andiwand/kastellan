@@ -2,10 +2,11 @@
 	import Section from './ui/Section.svelte';
 	import type { Device } from '#lib/api.js';
 	import DhcpPool from './DhcpPool.svelte';
+	import PortsTable from './PortsTable.svelte';
 	import FritzWireguard from './FritzWireguard.svelte';
 	import RouterClientsTable from './RouterClientsTable.svelte';
 
-	/** What a router does for the network: the addresses it hands out (DHCP, OpenWrt or
+	/** The Ethernet ports of a switch or an OpenWrt device, and what a router does for the network: the addresses it hands out (DHCP, OpenWrt or
 	 * FRITZ!Box), its WireGuard connections, and who is connected through it. Its internet line
 	 * and the ways in are RouterInternet's. */
 	let { device }: { device: Device } = $props();
@@ -15,8 +16,11 @@
 	let showClients = $state(false);
 </script>
 
-{#if dhcp || fritz?.wireguard || fritz?.clients.length}
+{#if device.ports?.length || dhcp || fritz?.wireguard || fritz?.clients.length}
 	<Section title="Network">
+		{#if device.ports?.length}
+			<div class={dhcp || fritz ? 'mb-5' : ''}><PortsTable {device} ports={device.ports} /></div>
+		{/if}
 		{#if dhcp || fritz?.wireguard}
 			<div class="grid gap-3 md:grid-cols-2">
 				{#if dhcp}

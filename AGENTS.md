@@ -158,6 +158,17 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     (since the last refill) and pages a month. Alarms (warnings): `printer:<id>:stopped` (seen by
     two readings), `:supply:<id>` (`alarms.ink_warning` %), `:waste`; a printer that is off leaves
     them as they are. Firmware updates and vulnerabilities aren't judged: NVD knows no such products.
+  - `links.py`: Ethernet ports, one small dict each (`port`), from OpenWrt (`openwrt.client.ports_of`:
+    netifd's `network.device status`, without DSA's conduit) and TP-Link Easy Smart switches;
+    names, devices and wanted speeds from config `ports:` (`PUT /api/devices/{id}/ports`). `Store`
+    (`<data>/links.json`) keeps the fastest speed seen per port. Alarms (warnings):
+    `link:<id>:<port>:slow` (two readings, `down_after` apart; not while the device on it is off
+    and may be) and `:errors` (3 rises and 50 bad packets in 2 h).
+  - `easysmart.py` + `easysmart_api.py`: TP-Link Easy Smart switches (`easysmart: {user, port}`,
+    secret `easysmart-<id>`) through their web page, plain HTTP: sign in, read three pages, always
+    sign out (old firmware ties the session to the address); every 900 s, an hour after a refused
+    login. Read only: the only POST is the login. Unknown pages are errors, never guesses. Tested
+    against a fake switch only.
   - Stored logins (`setup_run.stored_logins`/`resolve`/`remember`): a setup's `Login` may name a
     People-ring entry stored for that device (never another), or keep the typed one there;
     `WebLogin.svelte` copies a device's stored web login after the admin's password.

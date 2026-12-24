@@ -231,7 +231,7 @@ def acl() -> dict:
                     "network.wireless": ["status"],
                     "rc": ["list"],  # services: enabled, running
                     "iwinfo": ["devices", "info", "assoclist", "freqlist"],
-                    "network.device": ["status"],  # the WAN's byte counters
+                    "network.device": ["status"],  # the WAN's byte counters, the ports' speed
                     "luci-rpc": ["getDHCPLeases"],
                     "luci": ["getFeatures"],  # whether its Wi-Fi software can do mesh
                     "file": ["exec", "read"],

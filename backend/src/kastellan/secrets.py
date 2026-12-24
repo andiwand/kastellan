@@ -88,6 +88,14 @@ class Secrets:
             f.write(value)
         tmp.replace(path)
 
+    def delete(self, name: str) -> None:
+        """Forget a secret (the login it was for is gone)."""
+        if self.in_vault:
+            assert self.vault is not None
+            self.vault.delete(name)
+            return
+        self._path(name).unlink(missing_ok=True)
+
     def names(self) -> list[str]:
         """The secrets kept as files (before a key ring takes them in)."""
         try:

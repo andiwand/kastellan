@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from . import links
 from .checks import Result
 from .config import Check, Config, Device
 from .demo_more import FRITZ
@@ -56,6 +57,15 @@ CONFIG = {
             "kind": "switch",
             "powered_by": "ups",
             "parent": "fritzbox",
+            "easysmart": {},
+            "ports": {
+                "1": {"name": "Uplink", "device": "fritzbox"},
+                "2": {"device": "nas"},
+                "3": {"device": "homeserver"},
+                "4": {"device": "pi", "speed": 1000},
+                "5": {"device": "gaming-pc"},
+                "6": {"device": "printer"},
+            },
         },
         "repeater-living": {
             "name": "Repeater living room",
@@ -675,8 +685,44 @@ def _router(hostname: str, model: str, version: str, clients: list[tuple[str, in
             "stable": "25.12.6",
             "oldstable": "24.10.8",
         },
+        "ports": [
+            links.port("lan1", False, configured="auto", good=0, bad=0),
+            links.port("wan", True, 1000, "full", configured="auto", common=1000, good=48_211_904, bad=0),
+        ],
         "errors": {},
     }
+
+
+# The made-up switch (see hub._poll_switches): a worn cable holds the Raspberry Pi at 100 Mbit/s.
+SWITCH = {
+    "switch": {
+        "model": "TL-SG108E",
+        "hardware": "6.0",
+        "firmware": "1.0.0 Build 20230218 Rel.50633",
+        "name": "Office switch",
+        "ports": [
+            links.port(
+                str(i),
+                speed > 0,
+                speed or None,
+                "full" if speed else None,
+                configured="auto",
+                good=good,
+                bad=bad,
+            )
+            for i, speed, good, bad in [
+                (1, 1000, 912_448_120, 0),
+                (2, 1000, 640_113_552, 0),
+                (3, 1000, 388_902_417, 0),
+                (4, 100, 22_704_931, 318),
+                (5, 1000, 97_310_088, 0),
+                (6, 100, 1_204_377, 0),
+                (7, 0, 0, 0),
+                (8, 0, 0, 0),
+            ]
+        ],
+    }
+}
 
 
 # The OpenVPN servers on the made-up router (its `openvpn` ability), as the hub keeps them.

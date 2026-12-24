@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from ruamel.yaml import YAML
 
 from .secrets import OWN
@@ -280,6 +280,31 @@ class FritzBoxAccess(BaseModel):
     password_secret: str | None = None  # default: fritzbox-<device id>
 
 
+class EasySmartAccess(BaseModel):
+    """A TP-Link Easy Smart switch through its web page (easysmart.py): its one admin login, over
+    plain HTTP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user: str = Field(default="admin", pattern=r"^[\x21-\x7e]{1,32}$")
+    port: int = Field(default=80, ge=1, le=65535)
+    password_secret: str | None = None  # default: easysmart-<device id>
+
+
+class PortSettings(BaseModel):
+    """An Ethernet port of a switch or an OpenWrt device (links.py): what hangs on it, and the
+    speed it should link at (Mbit/s; not set: the fastest it was seen at)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="", max_length=64)
+    device: str | None = Field(default=None, max_length=64)  # a device's id
+    speed: Literal[10, 100, 1000, 2500, 5000, 10000] | None = None
+
+
+PORT_ID = re.compile(r"[A-Za-z0-9_.@-]{1,32}")
+
+
 class Device(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -330,6 +355,9 @@ class Device(BaseModel):
     act: ActAccess | None = None  # what Kastellan may change there (as the host allows)
     openwrt: OpenWrtAccess | None = None  # an OpenWrt router or access point, through its API
     fritzbox: FritzBoxAccess | None = None  # a FRITZ!Box, through TR-064 with its own user
+    easysmart: EasySmartAccess | None = None  # a TP-Link Easy Smart switch, through its web page
+    # Its Ethernet ports by number (a switch) or name (OpenWrt's lan1): what hangs on them.
+    ports: dict[str, PortSettings] = Field(default_factory=dict, max_length=64)
     # Its web interface (scheme://host:port), when not its first http check's (webproxy.py).
     web: str | None = Field(default=None, pattern=r"^https?://[^\s/?#]+/?$")
     # Reachable from the internet (a port forward, a public server): known vulnerabilities in
@@ -350,6 +378,18 @@ class Device(BaseModel):
         if isinstance(data, dict) and isinstance(data.get("network"), list):
             data = {**data, "network": list(dict.fromkeys(data["network"]))}  # once each
         return data
+
+    @field_validator("ports", mode="before")
+    @classmethod
+    def _port_ids(cls, ports: Any) -> Any:
+        """`1:` is a number in YAML; ports go by their id as text."""
+        if not isinstance(ports, dict):
+            return ports
+        out = {str(k): v or {} for k, v in ports.items()}
+        for id in out:
+            if not PORT_ID.fullmatch(id):
+                raise ValueError(f"ports: {id[:40]!r} is no port's number or name")
+        return out
 
     checks: list[Check] = Field(default_factory=lambda: [Check(type=CheckType.PING)])
 
@@ -962,7 +1002,7 @@ class Config(BaseModel):
 
     @model_validator(mode="after")
     def _device_secret_names(self) -> Self:
-        accesses = [a for d in self.devices.values() for a in (d.openwrt, d.fritzbox) if a]
+        accesses = [a for d in self.devices.values() for a in (d.openwrt, d.fritzbox, d.easysmart) if a]
         accesses += [v for v in self.vpns.values() if v.kind == "wireguard"]
         names = {access.password_secret for access in accesses}
         names.update(name for channel in self.notify for name in channel.secret_refs().values())

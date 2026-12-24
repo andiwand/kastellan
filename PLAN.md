@@ -38,6 +38,7 @@ Implementation details and release history belong in [AGENTS.md](AGENTS.md) and
 - Sign-ins page; VPN servers; discovery of unknown devices on the network.
 - Printers: state, ink and when it runs out, pages, firmware (IPP, HP's status pages, SNMP); found
   by mDNS.
+- Ethernet ports: link speed, errors and names, on OpenWrt and TP-Link Easy Smart switches.
 - Logs by group with alarms and events among the lines.
 - Internet: provider hops, line trouble, iperf3, bandwidth per device (nlbwmon).
 - Wi-Fi: client diagnostics, country, scan after a channel plan; roaming checks and assistance.
@@ -71,6 +72,8 @@ Published images may lag behind `main`; see the changelog's Unreleased section.
       kicked over and over, from usteer's events.
 - [ ] **Sign-ins:** router web logins on OpenWrt (rpcd/LuCI log lines), and the paths
       for OpenVPN clients (their addresses inside the VPN).
+- [ ] **Switches:** PoE per port on TP-Link's PoE models; the cable test and PoE off and on as
+      separate, opt-in actions.
 - [ ] **FRITZ!Box:** assisted login to its pages (its session id lives in the page, not a cookie).
 
 ## Proposed priorities

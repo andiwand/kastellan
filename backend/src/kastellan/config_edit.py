@@ -364,6 +364,9 @@ def edit_device(text: str, id: str, fields: dict[str, Any] | None, new: bool = F
                     del other[key]
             if isinstance(other.get("runs_on"), dict) and other["runs_on"].get("host") == id:
                 del other["runs_on"]
+            for port in (other.get("ports") or {}).values() if isinstance(other.get("ports"), dict) else ():
+                if isinstance(port, dict) and port.get("device") == id:
+                    del port["device"]
             _put_tail(other, rest)
         groups = doc.get("groups")  # nor stay in a group; a group left empty goes too
         if isinstance(groups, CommentedMap):

@@ -23,7 +23,7 @@ Self-hosted checks, alerts and device administration, with permissions you choos
 
 - **Monitor:** ping, TCP, HTTP, DNS and DHCP; uptime, latency, software versions and certificates;
   CPU, memory, storage and temperature of hosts, OpenWrt devices and FRITZ!Boxes; printers' ink,
-  state and pages.
+  state and pages; the link speed and errors of Ethernet ports.
 - **Find problems:** dependency-aware alarms, UPS power status, disk forecasts, backup reports and vulnerability
   lookups (NVD, OSV, CISA KEV). Notifications through ntfy, Gotify, Telegram, e-mail, webhooks
   and browser push, with maintenance windows and optional reminders.
@@ -181,6 +181,30 @@ warns when the printer has stopped (out of ink, a paper jam) and when a supply i
 (`alarms: { ink_warning: 10 }` changes that, 0 turns it off), and estimates when it runs out.
 Printers may be off: that raises no alarm unless you set `always_on: true`. Printers on the hub's
 own network are suggested on **Devices**. Kastellan can't tell whether newer firmware exists.
+
+### Ethernet ports and switches
+
+An OpenWrt device's Ethernet ports are read with its login: link, speed, good and bad packets. For
+a TP-Link Easy Smart switch (TL-SG105E, TL-SG108E, TL-SG108PE and the like), enter the switch's
+login on its **Setup** tab. Kastellan reads the switch every 15 minutes and never changes it.
+
+> These switches have one admin login, no read-only user and no HTTPS. The password is kept in the
+> key ring but crosses your network unencrypted at every reading. Older firmware recognizes who is
+> signed in by address only, so for those seconds others on the hub's address could open the switch.
+
+A warning is raised when a port links slower than the fastest it was seen at (or than both ends
+offer), and when bad packets keep rising. Name the ports on the device page or in config.yaml:
+
+```yaml
+# Under devices:
+switch:
+  host: switch.lan
+  kind: switch
+  ports:
+    1: { name: Uplink, device: router }
+    2: { device: gaming-pc } # may link slowly while it is off
+    3: { name: Old printer, speed: 100 } # what it should link at (Mbit/s)
+```
 
 ### Device web pages
 

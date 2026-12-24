@@ -10,7 +10,7 @@ export type SectionId =
 	| 'printer' // a printer's state, ink and pages (kind printer)
 	| 'internet' // the router's internet connection (FRITZ!Box)
 	| 'wifi'
-	| 'network' // DHCP, WireGuard, who is connected through it
+	| 'network' // Ethernet ports, DHCP, WireGuard, who is connected through it
 	| 'vitals'
 	| 'storage'
 	| 'services'
@@ -89,7 +89,13 @@ export function presentOf(d: Device, own = 0): SectionId[] {
 		printer: !!d.printer,
 		internet: !!d.fritz?.internet,
 		wifi: radios > 0 || !!d.fritz?.wifi?.length,
-		network: !!(d.router?.dhcp || d.fritz?.dhcp || d.fritz?.wireguard || d.fritz?.clients?.length),
+		network: !!(
+			d.ports?.length ||
+			d.router?.dhcp ||
+			d.fritz?.dhcp ||
+			d.fritz?.wireguard ||
+			d.fritz?.clients?.length
+		),
 		vitals: !!d.vitals,
 		storage: !!d.host_report,
 		services: d.checks.length > 0 || own > 0,
@@ -128,6 +134,13 @@ export function sourcesOf(d: Device): Source[] {
 			error: d.fritz_error ?? null,
 			collector: false
 		});
+	if (d.easysmart)
+		s.push({
+			name: "the switch's web page",
+			at: d.switch_checked ?? null,
+			error: d.switch_error ?? null,
+			collector: false
+		});
 	if (d.printer || d.printer_error)
 		s.push({
 			name: 'the printer',
@@ -146,7 +159,7 @@ export function sourcesOf(d: Device): Source[] {
 }
 
 /** Whether something can be set up to read this device (Setup offers it): a host's collector,
- * a router's or access point's OpenWrt or FRITZ!Box login. Printers are read without any setup
+ * a router's, access point's or switch's own login. Printers are read without any setup
  * and cameras only checked, so a missing reading isn't news there. */
 export function readable(d: Device): boolean {
 	return (

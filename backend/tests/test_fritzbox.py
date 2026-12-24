@@ -286,7 +286,7 @@ async def test_failed_setup_save_preserves_the_live_login(tmp_path: Path, monkey
         fritz_pins=pins,
         _fritz={},
         check=lambda _: None,
-        audit=SimpleNamespace(record=lambda *a, **kw: None),
+        audit=SimpleNamespace(record=lambda action, user, address=None, **details: None),
     )
 
     async def certificate(*args):

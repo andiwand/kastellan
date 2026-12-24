@@ -66,6 +66,11 @@ export interface Device {
 	router_error?: string | null;
 	/** Abilities Kastellan offers that its login there hasn't been given (Updates). */
 	new_abilities?: { actor?: string[]; openwrt?: string[] };
+	easysmart?: boolean; // a TP-Link Easy Smart switch Kastellan reads through its web page
+	switch_checked?: string | null;
+	switch_error?: string | null;
+	/** Its Ethernet ports, of a switch or an OpenWrt device (links.py). */
+	ports?: EthernetPort[] | null;
 	syslog_cert?: boolean; // it has a certificate to send syslog over TLS
 	fritzbox?: boolean; // a FRITZ!Box Kastellan reads through TR-064 with its own user
 	fritz?: FritzReport | null;
@@ -92,6 +97,24 @@ export interface Device {
 	host_error?: string | null;
 	state: CheckState;
 	checks: CheckStatus[];
+}
+
+/** An Ethernet port: how it links, and how it should (links.py). Speeds in Mbit/s. */
+export interface EthernetPort {
+	id: string; // a switch's "1", OpenWrt's "lan1"
+	up: boolean | null;
+	speed: number | null;
+	duplex: 'full' | 'half' | null;
+	enabled: boolean;
+	configured: string | null; // "auto", or what the device fixes it to ("100 full")
+	good: number | null; // packets since the device started
+	bad: number | null;
+	name: string; // these three from config.yaml (ports:)
+	device: string | null;
+	wanted: number | null;
+	expected: number | null; // what it should link at: wanted, else the fastest seen or offered
+	slow: boolean;
+	errors: number; // bad packets lately, when they keep coming; else 0
 }
 
 /** What the collector reports about a host (host/collector.py). Every part may be missing. */
@@ -1939,6 +1962,18 @@ export const more = {
 			`${dev(id)}/fritzbox/setup`,
 			body
 		),
+	switchSetup: (id: string, body: { user: string; password: string; port: number }) =>
+		call<{ model: string | null; firmware: string | null; ports: number }>(
+			'POST',
+			`${dev(id)}/easysmart/setup`,
+			body
+		),
+	switchRemove: (id: string) => call<{ removed: boolean }>('DELETE', `${dev(id)}/easysmart`),
+	setPorts: (
+		id: string,
+		ports: Record<string, { name?: string; device?: string | null; speed?: number | null }>,
+		version: string
+	) => call<{ version: string }>('PUT', `${dev(id)}/ports`, { ports, version }),
 	fritzRemove: (id: string) => call<{ removed: boolean }>('DELETE', `${dev(id)}/fritzbox`),
 	fritzReboot: (id: string) => call<{ done: boolean }>('POST', `${dev(id)}/fritzbox/reboot`),
 	fritzFirmware: (id: string) => call<{ done: boolean }>('POST', `${dev(id)}/fritzbox/firmware`),

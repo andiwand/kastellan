@@ -30,6 +30,7 @@ from .credentials import router as credentials_router
 from .desktop_api import router as desktop_router
 from .devbackups_api import router as devbackups_router
 from .discovery import router as discovery_router
+from .easysmart_api import router as easysmart_router
 from .fritzbox_api import router as fritzbox_router
 from .groups_api import router as groups_router
 from .host import collector
@@ -144,6 +145,7 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     app.include_router(devbackups_router(hub))
     app.include_router(hubbackup_router(hub))
     app.include_router(fritzbox_router(hub))
+    app.include_router(easysmart_router(hub))
     app.include_router(internet_router(hub))
     app.include_router(wifi_router(hub))
     app.include_router(signins_router(hub))
@@ -353,6 +355,10 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
                     "router_checked": status.router_checked if status else None,
                     "router_error": status.router_error if status else None,
                     "fritzbox": device.fritzbox is not None,
+                    "easysmart": device.easysmart is not None,
+                    "switch_checked": status.switch_checked if status else None,
+                    "switch_error": status.switch_error if status else None,
+                    "ports": hub.links.view(id, device, status) if status else None,
                     "syslog_cert": id in with_cert,
                     "fritz": status.fritz if status else None,
                     "fritz_checked": status.fritz_checked if status else None,

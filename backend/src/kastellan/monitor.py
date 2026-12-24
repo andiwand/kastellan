@@ -63,6 +63,9 @@ class DeviceStatus:
     printer: dict[str, Any] | None = None  # a printer's last reading (printers.py)
     printer_checked: datetime | None = None
     printer_error: str | None = None  # why the newest try failed
+    switch: dict[str, Any] | None = None  # a TP-Link switch's state and ports (easysmart.py)
+    switch_checked: datetime | None = None
+    switch_error: str | None = None
     actor_abilities: list[str] | None = None  # what the actor there may do (host/actor.py)
     router_abilities: list[str] | None = None  # what the OpenWrt login there may do
     router_outdated: list[str] | None = None  # setup's parts there older than this hub's
@@ -164,12 +167,14 @@ class Monitor:
                 status.router = status.router_checked = status.router_error = None
             if device.fritzbox is None or moved:
                 status.fritz = status.fritz_checked = status.fritz_error = None
+            if device.easysmart is None or moved:
+                status.switch = status.switch_checked = status.switch_error = None
             if (device.docker is None and device.collect is None) or moved:
                 status.containers = status.containers_checked = status.containers_error = None
             if device.act is None or moved:
                 status.actor_outdated = None
-            # Model and firmware come from a driver or the OpenWrt and FRITZ!Box polls.
-            if (device.driver is None and device.openwrt is None and device.fritzbox is None) or moved:
+            # Model and firmware come from a driver or the OpenWrt, FRITZ!Box and switch polls.
+            if not (device.driver or device.openwrt or device.fritzbox or device.easysmart) or moved:
                 status.info = status.info_checked = None
             self._hosts[id] = device.host
             names = {c.name for c in device.checks}

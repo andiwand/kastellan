@@ -52,6 +52,14 @@ devices:
     kind: printer # its ink, state and pages are read by themselves; it may be off, too
     #               alarms: it has stopped, ink at alarms: ink_warning % (20) or less
 
+  switch:
+    host: switch.lan
+    kind: switch
+    # easysmart: {} # a TP-Link Easy Smart switch: written by its Setup tab, which keeps the login
+    ports: # what hangs on its Ethernet ports (an OpenWrt device's go by name: lan1)
+      1: { name: Uplink, device: router }
+      2: { device: nas, speed: 1000 } # warn below this (Mbit/s; default: the fastest it was seen at)
+
   laptop:
     host: laptop.lan
     kind: laptop # pcs and laptops are offline when off, not down (always_on: false)

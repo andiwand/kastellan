@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 
+from .. import links
 from ..pinned_http import ChangedCertificate, Changing, Pins, Pool, fingerprint_of_der
 from .setup import BANDWIDTH, FIRMWARE, OPENVPN_STATUS, SERVICE, SERVICES_ALLOW, UPGRADABLE, VITALS
 
@@ -344,6 +345,11 @@ async def read(ubus: Ubus) -> dict[str, Any]:
         ]
     except Exception as e:
         report["errors"]["interfaces"] = str(e)[:200]
+    try:
+        report["ports"] = ports_of(await ubus.call("network.device", "status"))
+    except Exception as e:
+        report["ports"] = []
+        report["errors"]["ports"] = str(e)[:200]
     leases: dict[str, str] = {}
     lease_list: list[dict[str, Any]] | None = None
     with contextlib.suppress(Exception):
@@ -416,6 +422,49 @@ async def read(ubus: Ubus) -> dict[str, Any]:
     except Exception:
         report["services_allowed"] = []
     return report
+
+
+def _fastest(modes: Any) -> set[int]:
+    """The speeds in "1000baseT-F", "100baseT-H" and the like."""
+    found = (re.match(r"(\d+)base", str(m)) for m in (modes if isinstance(modes, list) else []))
+    return {int(m[1]) for m in found if m}
+
+
+def ports_of(devices: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Ethernet ports among netifd's devices, with the speed each links at. Left out:
+    bridges, VLANs and Wi-Fi, and the processor's own link to a built-in switch (DSA's conduit).
+    Older devices without DSA show only that link: its speed never changes."""
+    inside = {d.get("conduit") for d in devices.values() if isinstance(d, dict)}
+    dsa = {name for name, d in devices.items() if isinstance(d, dict) and d.get("devtype") == "dsa"}
+    out = []
+    for name, d in sorted(devices.items()):
+        if not isinstance(d, dict) or name in inside or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+            continue
+        supported = _fastest(d.get("link-supported"))
+        if not supported or not d.get("present", True):
+            continue
+        m = re.fullmatch(r"(\d+)([FH])", str(d.get("speed") or ""))
+        partner = _fastest(d.get("link-partner-advertising"))
+        if dsa and name not in dsa and d.get("carrier") and not partner:
+            continue  # the conduit again, where netifd doesn't name it: nobody at the other end
+        # What both ends offer: a link below it lost something on the way.
+        common = _fastest(d.get("link-advertising")) & partner
+        s = d.get("statistics") or {}
+        counted = "rx_errors" in s and "rx_packets" in s
+        out.append(
+            links.port(
+                name,
+                bool(d.get("carrier")),
+                int(m[1]) if m and int(m[1]) > 0 else None,
+                {"F": "full", "H": "half"}[m[2]] if m else None,
+                enabled=bool(d.get("up")),
+                configured="auto" if d.get("autoneg") else None,
+                common=max(common, default=None),
+                good=int(s["rx_packets"]) + int(s.get("tx_packets") or 0) if counted else None,
+                bad=int(s["rx_errors"]) + int(s.get("tx_errors") or 0) if counted else None,
+            )
+        )
+    return out[:64]
 
 
 # Before OpenWrt 21.02 radios said hwmode (11g, 11a) where later ones say band (2g, 5g).

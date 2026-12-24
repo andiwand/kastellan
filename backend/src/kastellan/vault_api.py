@@ -119,6 +119,8 @@ def router(hub: Hub) -> APIRouter:
                 out.append(f"{dev}: its OpenWrt login")
             if device.fritzbox is not None and hub.fritz_secret(dev) == id:
                 out.append(f"{dev}: its FRITZ!Box login")
+            if device.easysmart is not None and hub.switch_secret(dev) == id:
+                out.append(f"{dev}: the switch's admin login")
             if device.fritzbox is not None and id == f"fritzbox-export-{dev}":
                 out.append(f"{dev}: its backup export password")
         for vid, vpn in hub.config.vpns.items():

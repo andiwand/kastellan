@@ -30,7 +30,7 @@ export type Area =
 	| 'certificates'
 	| 'backups' // backup jobs, configuration backups, Kastellan's own backup
 	| 'security' // vulnerabilities
-	| 'network' // DHCP
+	| 'network' // DHCP, Ethernet ports
 	| 'internet'
 	| 'wifi'
 	| 'hub'; // Kastellan itself (its names and HTTPS)
@@ -101,6 +101,7 @@ export function areaOf(key: string): Area {
 		case 'vuln':
 			return 'security';
 		case 'dhcp':
+		case 'link':
 			return 'network';
 		case 'internet':
 			return 'internet';

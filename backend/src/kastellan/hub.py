@@ -31,9 +31,11 @@ from . import (
     dhcp,
     discovery,
     docker,
+    easysmart,
     footprint,
     hubbackup,
     internet_api,
+    links,
     logs_poll,
     maintenance,
     mdns,
@@ -97,6 +99,7 @@ from .wifi import Scans
 log = logging.getLogger(__name__)
 
 ROUTER_EVERY = 120  # seconds between reading OpenWrt devices
+SWITCH_LOOK_EVERY = 10  # between looks whether a switch is due (easysmart.EVERY)
 PACKAGES_EVERY = 6 * 3600  # and asking them for package updates
 COLLECT_EVERY = 60  # seconds between the collector's reports
 HEARTBEAT_EVERY = 60
@@ -188,6 +191,9 @@ class Hub:
         self.alarms = Alarms(data)
         self.disks = DiskHistory(data)
         self.printers = printers.Store(data)  # last readings, ink and pages over time (printers.py)
+        self.links = links.Store(data)  # Ethernet ports: the fastest each linked at (links.py)
+        self.switch_locks: dict[str, asyncio.Lock] = {}  # one sign-in at a time per switch
+        self._switch_next: dict[str, tuple[tuple[Any, ...], float]] = {}  # its login, when it's due
         # Printers announcing themselves (mdns.py), by address, and when they last did.
         self._printers_seen: dict[str, tuple[mdns.Announced, float]] = {}
         self.resources = footprint.Resources()  # the hub's own CPU, memory and data folder
@@ -482,6 +488,7 @@ class Hub:
             asyncio.create_task(logs_poll.run(self), name="logs"),
             asyncio.create_task(self._poll_fritzboxes(), name="FRITZ!Boxes"),
             asyncio.create_task(self._poll_printers(), name="printers"),
+            asyncio.create_task(self._poll_switches(), name="switches"),
             asyncio.create_task(self._find_printers(), name="look for printers"),
             asyncio.create_task(devbackups.run(self), name="device backups"),
             asyncio.create_task(hubbackup.run(self), name="Kastellan's own backup"),
@@ -939,6 +946,7 @@ class Hub:
                     return
                 status.router, status.router_checked, status.router_error = report, datetime.now(UTC), None
                 self.services.note(id, report, status.router_checked)
+                await self._note_links(id, device, report["ports"], status.router_checked)
                 board = report["board"]
                 release = board.get("release") or {}
                 firmware = " ".join(x for x in (release.get("version"), release.get("revision")) if x)
@@ -972,6 +980,7 @@ class Hub:
                                 self.services.note(id, report, now - timedelta(minutes=5 * k))
                         status.router, status.router_checked = report, now
                         self.services.note(id, report, now)
+                        self.links.note(id, self.config.devices[id], report["ports"], now)
                 checked = datetime.now(UTC).isoformat(timespec="seconds")
                 self.vpn_servers = {id: {**v, "checked": checked} for id, v in demo.VPN_SERVERS.items()}
                 self.bandwidth = {id: {**v, "checked": checked} for id, v in demo.BANDWIDTH.items()}
@@ -981,6 +990,84 @@ class Hub:
                 self.services.forget({id for id, _ in routers})
                 await asyncio.gather(*(one(id, d) for id, d in routers), return_exceptions=True)
             await asyncio.sleep(ROUTER_EVERY)
+
+    async def _note_links(self, id: str, device: Device, ports: list[dict[str, Any]], now: datetime) -> None:
+        if self.links.note(id, device, ports, now, links.asleep(self)):
+            try:
+                await asyncio.to_thread(self.links.save, self.links.dump())
+            except OSError as e:  # the rest of the reading still counts
+                log.warning("can't keep the ports' speeds: %s", _brief(e))
+
+    # --- TP-Link Easy Smart switches (easysmart.py) ----------------------------------------------
+
+    def switch_secret(self, id: str) -> str:
+        device = self.config.devices[id]
+        return (device.easysmart.password_secret if device.easysmart else None) or f"easysmart-{id}"
+
+    def switch_lock(self, id: str) -> asyncio.Lock:
+        return self.switch_locks.setdefault(id, asyncio.Lock())
+
+    def switch_read(self, id: str, login: tuple[Any, ...], at: float) -> None:
+        """It was just read with this login (its setup): the poll waits its turn."""
+        self._switch_next[id] = (login, at + easysmart.EVERY)
+
+    async def note_switch(self, id: str, reading: dict[str, Any]) -> None:
+        """A switch's new reading, from the poll or its setup."""
+        device, status = self.config.devices.get(id), self.monitor.status.get(id)
+        if device is None or device.easysmart is None or status is None:
+            return
+        now = datetime.now(UTC)
+        status.switch, status.switch_checked, status.switch_error = reading, now, None
+        status.info = {k: reading[k] for k in ("model", "name", "firmware")}
+        status.info_checked = now
+        if reading["firmware"]:
+            self._note_firmware(id, reading["firmware"], now)
+        await self._note_links(id, device, reading["ports"], now)
+
+    async def _poll_switches(self) -> None:
+        """Each switch every easysmart.EVERY seconds (a sign-in each time); after a refused
+        password only every REFUSED_WAIT, until the login changes."""
+
+        async def one(id: str, device: Device) -> None:
+            assert device.easysmart is not None
+            status = self.monitor.status.get(id)
+            if status is None:
+                return
+            if self.demo:
+                if reading := demo.SWITCH.get(id):
+                    await self.note_switch(id, reading)
+                return
+            at = device.easysmart
+            try:
+                password = self.secrets.get(self.switch_secret(id))
+                login = (device.host, at.port, at.user, password)
+                was, due = self._switch_next.get(id, ((), 0.0))
+                if was == login and time.monotonic() < due:
+                    return
+                self._switch_next[id] = (login, time.monotonic() + easysmart.EVERY)
+                async with self.switch_lock(id):
+                    reading = await easysmart.read(*login)
+            except Exception as e:  # what it said last stays, marked by its time
+                if isinstance(e, easysmart.LoginRefused):
+                    self._switch_next[id] = (login, time.monotonic() + easysmart.REFUSED_WAIT)
+                if status.switch_error != _brief(e):  # said once: a locked key ring is tried often
+                    log.info("%s: %s", id, _brief(e))
+                if (now_there := self.config.devices.get(id)) and now_there.easysmart == at:
+                    status.switch_error = _brief(e)
+                return
+            now_there = self.config.devices.get(id)
+            if now_there and (now_there.host, now_there.easysmart) == (device.host, at):
+                await self.note_switch(id, reading)
+
+        while True:
+            switches = [(id, d) for id, d in list(self.config.devices.items()) if d.easysmart]
+            self._switch_next = {k: v for k, v in self._switch_next.items() if k in dict(switches)}
+            self.links.forget({id for id, d in self.config.devices.items() if d.openwrt or d.easysmart})
+            results = await asyncio.gather(*(one(id, d) for id, d in switches), return_exceptions=True)
+            for (id, _), result in zip(switches, results, strict=True):
+                if isinstance(result, Exception):
+                    log.error("reading the switch %s failed", id, exc_info=result)
+            await asyncio.sleep(SWITCH_LOOK_EVERY)
 
     # --- FRITZ!Boxes (fritzbox/) ---------------------------------------------------------------
 
@@ -1398,6 +1485,7 @@ class Hub:
                 problems += devbackups.problems(self, now)
                 problems += self._dhcp_problems()
                 problems += printers.problems(self, now, unjudged)
+                problems += links.problems(self, now, unjudged)
                 problems += hubbackup.problems(self, time.time())
                 problems += internet_api.problems(self)
                 problems += roaming.problems(self, unjudged)

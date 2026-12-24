@@ -35,6 +35,7 @@ from .config import (
     NetworkSettings,
     NotifyChannel,
     OpenVpnSource,
+    PortSettings,
     Role,
     VulnSettings,
     WifiSettings,
@@ -49,6 +50,11 @@ if TYPE_CHECKING:
 
 class Powered(BaseModel):
     devices: list[str] = Field(max_length=500)  # every device this UPS powers, after the change
+    version: str
+
+
+class Ports(BaseModel):
+    ports: dict[str, PortSettings] = Field(max_length=64)  # every port with something to say
     version: str
 
 
@@ -463,8 +469,9 @@ def router(hub: Hub) -> APIRouter:
             *OWN,
             *(hub.openwrt_secret(id) for id in hub.config.devices),
             *(hub.fritz_secret(id) for id in hub.config.devices),
+            *(hub.switch_secret(id) for id in hub.config.devices),
         }
-        mine = name.startswith(("openwrt-", "fritzbox-"))
+        mine = name.startswith(("openwrt-", "fritzbox-", "easysmart-"))
         if name not in wg_secrets(hub.config) or name in own or mine:
             raise HTTPException(403, "that secret isn't set from here")
         try:
@@ -587,6 +594,27 @@ def router(hub: Hub) -> APIRouter:
                 409, f"{e.args[0] if e.args else 'a device'} isn't in config.yaml as written"
             ) from e
         return {"version": save(request, w, old, text, "ups.powered", device=id)}
+
+    @api.put("/devices/{id}/ports")
+    async def set_ports(id: str, body: Ports, request: Request) -> dict[str, Any]:
+        """What hangs on a device's Ethernet ports and how fast they should link (links.py)."""
+        w = guard(request)
+        if id not in hub.config.devices:
+            raise HTTPException(404, "no such device")
+        unknown = [p.device for p in body.ports.values() if p.device and p.device not in hub.config.devices]
+        if unknown:
+            raise HTTPException(400, f"no such device: {', '.join(unknown[:5])}")
+        old = current()
+        if body.version != config_edit.version_of(old):
+            raise HTTPException(409, "config.yaml changed since the page was loaded; load it again")
+        said = {k: p.model_dump(exclude_defaults=True) for k, p in body.ports.items()}
+        try:
+            text = config_edit.set_device_key(old, id, "ports", {k: v for k, v in said.items() if v} or None)
+        except YAMLError as e:
+            raise HTTPException(409, f"config.yaml can't be read: {yaml_problem(e)}") from e
+        except KeyError as e:
+            raise HTTPException(409, f"{id} isn't in config.yaml as written") from e
+        return {"version": save(request, w, old, text, "device.ports", device=id)}
 
     @api.get("/devices/{id}/yaml")
     def get_device_yaml(id: str, request: Request, response: Response) -> dict[str, Any]:

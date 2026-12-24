@@ -32,6 +32,8 @@ def usage(hub: Hub) -> dict[str, list[str]]:
             use(hub.openwrt_secret(id), f"{id}: Kastellan's OpenWrt login")
         if d.fritzbox is not None:
             use(hub.fritz_secret(id), f"{id}: Kastellan's FRITZ!Box user")
+        if d.easysmart is not None:
+            use(hub.switch_secret(id), f"{id}: the switch's admin login")
     for vid, v in hub.config.vpns.items():
         if v.kind == "wireguard":
             use(v.password_secret, f"VPN {v.name or vid}: wg-easy's login")

@@ -100,7 +100,7 @@ def router(hub: Hub) -> APIRouter:
             w.user,
             client_address(request.scope),
             device=id,
-            user=body.user,
+            login=body.user,
         )
         try:
             now = await fb.certificate(device.host, body.port)

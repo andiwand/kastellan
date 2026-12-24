@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+Ethernet ports are watched: a bad cable, splitter or port makes a gigabit link fall back to
+100 Mbit/s without a word, and Kastellan now says so. A device's page lists its ports with their
+link, speed and packets, and it warns when a port links slower than it should (the fastest it was
+seen at, or what both ends offer) or keeps getting bad packets. Name ports says what hangs on each
+and, if you like, the speed it should have. A PC that is off may link slowly: say which port it is
+on, and that raises no alarm.
+
+- OpenWrt devices show their ports by themselves, with the login they have.
+- TP-Link Easy Smart switches (TL-SG105E, TL-SG108E, TL-SG108PE and the like) can be read with the
+  switch's login (the switch's Setup tab): ports, model and firmware. Kastellan changes nothing on
+  the switch. These switches have a single admin login and no HTTPS, so the password crosses your
+  network unencrypted every 15 minutes; the setup says what else to know. PoE isn't shown. The
+  reading is built from what is publicly known of these pages, not tried on every model: a page it
+  doesn't know is an error, never a guess.
+
+Setting up a FRITZ!Box login no longer ends in an error: writing it to the audit log failed.
+
 ## 0.21.0 (2026-12-24)
 
 Printers are read: every device of kind printer shows its state and why it doesn't print, how much

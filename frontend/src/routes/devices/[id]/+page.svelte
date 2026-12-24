@@ -32,6 +32,7 @@
 	import VmsTable from '#lib/components/VmsTable.svelte';
 	import UpsCard from '#lib/components/UpsCard.svelte';
 	import PrinterCard from '#lib/components/PrinterCard.svelte';
+	import SwitchSetup from '#lib/components/SwitchSetup.svelte';
 	import VulnsList from '#lib/components/VulnsList.svelte';
 	import AccessSetup from '#lib/components/AccessSetup.svelte';
 	import DeviceEditor from '#lib/components/DeviceEditor.svelte';
@@ -366,7 +367,9 @@
 						id: 'openwrt',
 						shown:
 							!!device.openwrt ||
-							(!fritzish && ['router', 'access-point', 'switch'].includes(device.kind)),
+							(!fritzish &&
+								!device.easysmart &&
+								['router', 'access-point', 'switch'].includes(device.kind)),
 						set: !!device.openwrt
 					},
 					{
@@ -374,6 +377,11 @@
 						shown:
 							fritzish || (!device.openwrt && ['router', 'access-point'].includes(device.kind)),
 						set: !!device.fritzbox
+					},
+					{
+						id: 'easysmart',
+						shown: !!device.easysmart || (!device.openwrt && device.kind === 'switch'),
+						set: !!device.easysmart
 					},
 					{ id: 'wifi', shown: !!device.openwrt && !!device.router?.radios?.length, set: true },
 					{ id: 'collector', shown: !!device.collect || hostLike, set: !!device.collect },
@@ -397,6 +405,8 @@
 									/>
 								{:else if p.id === 'fritzbox'}
 									<FritzSetup device={device.id} canSetUp={signedAdmin} />
+								{:else if p.id === 'easysmart'}
+									<SwitchSetup device={device.id} canSetUp={signedAdmin} />
 								{:else if p.id === 'wifi'}
 									{@const names = (device.router?.radios ?? []).flatMap((r) =>
 										r.interfaces.map((i) => i.ssid ?? i.section)
