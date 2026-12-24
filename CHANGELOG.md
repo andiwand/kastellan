@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.0 (2026-12-24)
+
 Printers are read: every device of kind printer shows its state and why it doesn't print, how much
 ink or toner is left and about when it runs out, which cartridges it takes (HP), its pages in all
 and a month, and its firmware. No login or setup is needed. Kastellan warns when a printer has
