@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.22.0 (2026-12-24)
+
 Ethernet ports are watched: a bad cable, splitter or port makes a gigabit link fall back to
 100 Mbit/s without a word, and Kastellan now says so. A device's page lists its ports with their
 link, speed and packets, and it warns when a port links slower than it should (the fastest it was
