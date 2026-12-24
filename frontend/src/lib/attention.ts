@@ -25,6 +25,7 @@ export type Area =
 	| 'services' // a check (service) down, failed systemd units
 	| 'storage' // full disks, RAID, SMART, disk heat, unreadable storage
 	| 'power' // UPS
+	| 'printers' // a printer that stopped, ink or toner low
 	| 'updates' // firmware out of support, security updates
 	| 'certificates'
 	| 'backups' // backup jobs, configuration backups, Kastellan's own backup
@@ -63,6 +64,7 @@ export interface Attention {
 export const SECTION: Partial<Record<Area, string>> = {
 	services: 'services',
 	storage: 'storage',
+	printers: 'printer',
 	updates: 'software',
 	certificates: 'services',
 	backups: 'backups',
@@ -84,6 +86,8 @@ export function areaOf(key: string): Area {
 		}
 		case 'ups':
 			return 'power';
+		case 'printer':
+			return 'printers';
 		case 'router':
 			return what === 'firmware' ? 'updates' : 'devices';
 		case 'updates':

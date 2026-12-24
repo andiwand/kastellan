@@ -47,6 +47,11 @@ devices:
     #   alarms: on battery (critical below alarms: ups_charge_critical % or
     #   ups_runtime_critical min), a battery to replace, no contact
 
+  printer:
+    host: printer.lan
+    kind: printer # its ink, state and pages are read by themselves; it may be off, too
+    #               alarms: it has stopped, ink at alarms: ink_warning % (20) or less
+
   laptop:
     host: laptop.lan
     kind: laptop # pcs and laptops are offline when off, not down (always_on: false)

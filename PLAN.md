@@ -36,6 +36,8 @@ Implementation details and release history belong in [AGENTS.md](AGENTS.md) and
 - Internet health and speed tests; Wi-Fi page, scans and channel plans.
 - Config forms and YAML; release notices.
 - Sign-ins page; VPN servers; discovery of unknown devices on the network.
+- Printers: state, ink and when it runs out, pages, firmware (IPP, HP's status pages, SNMP); found
+  by mDNS.
 - Logs by group with alarms and events among the lines.
 - Internet: provider hops, line trouble, iperf3, bandwidth per device (nlbwmon).
 - Wi-Fi: client diagnostics, country, scan after a channel plan; roaming checks and assistance.
@@ -78,9 +80,10 @@ These are suggestions, not implemented features or release commitments.
 1. **Hub recovery, the rest:** restore from the web app on a fresh hub, S3/WebDAV targets.
 2. **MFA:** passkeys or TOTP, recovery codes and step-up authentication for secret reveals and
    destructive actions. VPN access does not replace stronger hub authentication.
-3. **Discovery, the rest:** ARP and mDNS besides the routers' client lists (done: suggested
-   from FRITZ!Box hosts, OpenWrt leases and Wi-Fi clients, added only by an admin).
-4. **SNMPv3 monitoring:** read switch ports, printer consumables and network UPS status on
+3. **Discovery, the rest:** ARP, and mDNS for more than printers, besides the routers' client
+   lists (done: suggested from FRITZ!Box hosts, OpenWrt leases and Wi-Fi clients, and printers
+   that announce themselves; added only by an admin).
+4. **SNMPv3 monitoring:** read switch ports and network UPS status on
    devices that cannot run the Linux collector. Keep initial support read-only.
 5. **Traffic:** what goes in and out through the WAN over time: volume per day and month, peaks,
    the busiest devices, and a warning on unusual traffic. The rate is already read (FRITZ!Box

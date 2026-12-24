@@ -319,7 +319,8 @@ class Device(BaseModel):
     powered_by: str | None = None  # the UPS it hangs on, power-wise (a device of kind ups)
     tags: list[str] = Field(default_factory=list)
     # Down is a problem only for devices that should always be on; a laptop that is off is just
-    # offline. None: by kind (pcs and laptops are not always on).
+    # offline. None: by kind (pcs, laptops and printers are not always on: many printers switch
+    # themselves off).
     always_on: bool | None = None
     ssh: SshAccess | None = None  # set to open a terminal on the device
     desktop: DesktopAccess | None = None  # set to open its screen in the browser
@@ -362,7 +363,7 @@ class Device(BaseModel):
                     f"driver: {self.driver!r} is unknown; there are {', '.join(sorted(DRIVERS))}"
                 )
         if self.always_on is None:
-            self.always_on = self.kind not in (Kind.PC, Kind.LAPTOP)
+            self.always_on = self.kind not in (Kind.PC, Kind.LAPTOP, Kind.PRINTER)
         if self.ups is not None and self.kind is not Kind.UPS:
             raise ValueError("ups: is for devices of kind ups")
         if not self.host:
@@ -423,6 +424,8 @@ class AlarmSettings(BaseModel):
     # A UPS on battery: critical below this charge (percent) or runtime left (minutes).
     ups_charge_critical: int = Field(default=30, ge=5, le=95)
     ups_runtime_critical: int = Field(default=5, ge=1, le=120)
+    # A printer's ink or toner at this level or lower (percent): warning (0: never).
+    ink_warning: int = Field(default=20, ge=0, le=90)
     # An alarm nobody acknowledged is sent again this often (hours); 0: never.
     remind_hours: int = Field(default=0, ge=0, le=24 * 7)
 

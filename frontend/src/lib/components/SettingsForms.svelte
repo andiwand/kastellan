@@ -578,7 +578,8 @@
 					alarms: {
 						...alarms,
 						remind_hours: alarms.remind_hours || 0,
-						disk_days: alarms.disk_days ?? 14
+						disk_days: alarms.disk_days ?? 14,
+						ink_warning: alarms.ink_warning ?? 20
 					}
 				})}
 		>
@@ -612,6 +613,10 @@
 				<label class="field">
 					A disk full within (days, at its rate; 0: never)
 					<input class="input" type="number" min="0" max="365" bind:value={alarms.disk_days} />
+				</label>
+				<label class="field">
+					A printer's ink or toner this low (%; 0: never)
+					<input class="input" type="number" min="0" max="90" bind:value={alarms.ink_warning} />
 				</label>
 				<label class="field">
 					Say an alarm again after (hours; 0: never)

@@ -60,6 +60,9 @@ class DeviceStatus:
     fritz: dict[str, Any] | None = None  # a FRITZ!Box's state (fritzbox/client.py)
     fritz_checked: datetime | None = None
     fritz_error: str | None = None
+    printer: dict[str, Any] | None = None  # a printer's last reading (printers.py)
+    printer_checked: datetime | None = None
+    printer_error: str | None = None  # why the newest try failed
     actor_abilities: list[str] | None = None  # what the actor there may do (host/actor.py)
     router_abilities: list[str] | None = None  # what the OpenWrt login there may do
     router_outdated: list[str] | None = None  # setup's parts there older than this hub's

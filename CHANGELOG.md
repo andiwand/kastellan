@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Printers are read: every device of kind printer shows its state and why it doesn't print, how much
+ink or toner is left and about when it runs out, which cartridges it takes (HP), its pages in all
+and a month, and its firmware. No login or setup is needed. Kastellan warns when a printer has
+stopped or a supply is at 20 % or less (Settings → Alarms; 0: never), and points out an HP without
+an admin password and firmware older than five years. Identify makes a printer that can blink or
+beep. Printers on the hub's own network are suggested under Found on the network.
+
+Printers may be off: like PCs and laptops they are now offline then, not down, and raise no alarm.
+Set Always on to yes (`always_on: true`) for one that should always answer.
+
 ## 0.20.1 (2026-12-21)
 
 "Kastellan's own backup is failing" can be dismissed too: dismissing it was refused with "not

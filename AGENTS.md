@@ -19,7 +19,7 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     page was opened by. SQLite is used only for device logs and vitals. A `Device` has a
     `host`, a `kind`, an optional `parent` (what it hangs off: alarms fold a device into its parent's; the "via" link; meant for infrastructure links, not which access point
     a client uses), `tags`, `always_on` (default: false
-    for `pc` and `laptop`), a `site` (where it is; None is `home`), an optional `runs_on:
+    for `pc`, `laptop` and `printer`), a `site` (where it is; None is `home`), an optional `runs_on:
     {host, vm}` (a libvirt VM on another device: alarms fold it into its host like a parent;
     the API resolves the VM's state, a host's VMs name their device; `config.VM_NAME` is the
     one name pattern, never a number or a UUID) and `checks`. A UPS is `kind: ups` with
@@ -55,6 +55,9 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     polls it every 10 minutes and writes firmware changes to versions.log (check name
     `firmware`). Only what devices answer without credentials so far; FRITZ!Box reads TR-064's
     public `tr64desc.xml`. OpenWrt reveals nothing without an account (comes with secrets).
+  - `discovery.py`: unknown devices from the routers' client lists, and printers announcing
+    themselves (`mdns.py`, every 5 min on the hub's own network, remembered for a day); an entry's
+    `id` is its MAC address or `printer:<uuid or address>`.
   - `docker.py`: containers from WUD's API (`docker: {wud: url}`), polled with the drivers.
     `unchecked` says why an update can't be known (unsupported registry, a non-semver tag whose
     digest WUD doesn't watch); never show those as "up to date". Each container's running
@@ -143,6 +146,18 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     `hub._dhcp_problems` (also a pool at 90 %); router pools: OpenWrt `report["dhcp"]` (leases +
     uci dhcp start/limit, the read group's `uci: [dhcp]` scope), FRITZ!Box LANHostConfigManagement.
     New lease MACs are info events (`newdevice:<mac>`, many at once summed up).
+  - `printers.py` + `printers_api.py`: every device of `kind: printer` is read without a login or
+    any setup (`hub._poll_printers`, every 300 s) → `status.printer`. `ipp.py` (state, reasons,
+    marker levels; read-only but for Identify-Printer) tries paths over http then https and
+    remembers where it answered: an HP of 2011 stays silent on a wrong path, an Epson says 426 to
+    http. An HP's LEDM pages (`/DevMgmt/*.xml`) add firmware and its date, pages, the cartridge
+    numbers, whether an admin password is set and which cartridge it refuses (`empty`, whatever its
+    level). `snmp.py`: one v2c number, the page count where nothing else has it. A waste tank's
+    level is never shown (printers disagree on its direction). `Store` (`<data>/printers.json`)
+    keeps the last reading over restarts, and levels and pages every 6 h (2 years) for `forecast`
+    (since the last refill) and pages a month. Alarms (warnings): `printer:<id>:stopped` (seen by
+    two readings), `:supply:<id>` (`alarms.ink_warning` %), `:waste`; a printer that is off leaves
+    them as they are. Firmware updates and vulnerabilities aren't judged: NVD knows no such products.
   - Stored logins (`setup_run.stored_logins`/`resolve`/`remember`): a setup's `Login` may name a
     People-ring entry stored for that device (never another), or keep the typed one there;
     `WebLogin.svelte` copies a device's stored web login after the admin's password.
@@ -583,9 +598,9 @@ It runs locally, reached through a VPN, as one Docker image. The name may change
     FRITZ!Box), Wi-Fi (`DeviceWifi`: the Wi-Fi page's findings and tables filtered to the
     device, from GET /api/wifi, admins; `RoamingInfo`), Network (`NetworkSection
     internet={false}`); an access point Wi-Fi first; a host Vitals, Storage, Services,
-    Containers, VMs, Backups; a UPS Power; others Services, Vitals; response time and activity
+    Containers, VMs, Backups; a UPS Power; a printer Printer (`PrinterCard`); others Services, Vitals; response time and activity
     last. Anchors: `#services`, `#storage`, `#software`, `#backups`, `#vulnerabilities`,
-    `#wifi`, `#internet`, `#network`, `#ups`, `#containers`, `#vms`, `#config-backups`. Services
+    `#wifi`, `#internet`, `#network`, `#ups`, `#printer`, `#containers`, `#vms`, `#config-backups`. Services
     is `ServicesTable` with the device's own services from `lib/ownServices.ts` (OpenWrt init
     scripts and failed systemd units under the check they answer, the rest as rows).
   - `ServicesTable` (service, software, status, response, for, uptime), used by the device page

@@ -36,7 +36,9 @@ from . import (
     internet_api,
     logs_poll,
     maintenance,
+    mdns,
     notify,
+    printers,
     releases,
     roaming,
     signins_api,
@@ -52,7 +54,7 @@ from .alarms import Alarms, Message, Problem, Severity, evaluate
 from .audit import Audit
 from .auth import Sessions, password_tag
 from .backups import Backups
-from .config import Config, Device, NotifyChannel, OpenVpnSource, Role
+from .config import Config, Device, Kind, NotifyChannel, OpenVpnSource, Role
 from .desktop_api import Tickets
 from .disks import DiskHistory
 from .drivers import DRIVERS
@@ -65,6 +67,7 @@ from .host import actor, collector
 from .hub_errors import ConfigProblem, describe, first_line, yaml_problem
 from .hubbackup import HubBackup
 from .internet import Internet
+from .ipp import IppError
 from .logs import LogStore
 from .monitor import DeviceStatus, Monitor, run_check
 from .networks import Resolver, default_gateway
@@ -184,6 +187,9 @@ class Hub:
         self.tickets = Tickets()  # one-time remote desktop tickets (desktop_api)
         self.alarms = Alarms(data)
         self.disks = DiskHistory(data)
+        self.printers = printers.Store(data)  # last readings, ink and pages over time (printers.py)
+        # Printers announcing themselves (mdns.py), by address, and when they last did.
+        self._printers_seen: dict[str, tuple[mdns.Announced, float]] = {}
         self.resources = footprint.Resources()  # the hub's own CPU, memory and data folder
         self.vitals = VitalsStore(data / "vitals.db")  # CPU, memory, storage over time (vitals.py)
         self._cpu = VitalsCpu()
@@ -215,6 +221,7 @@ class Hub:
         self._demo_filled = False  # the demo's week of vitals is in (for the charts)
         if self.demo:
             demo_more.seed(self)
+            demo.seed_printer(self.printers)
         self.latest_release: releases.Release | None = None  # Kastellan's newest (releases.py)
         self.push = Push(settings.data, self.vault)  # web push: the hub's key, the browsers that allowed it
         self._events_since = datetime.now(UTC)
@@ -297,6 +304,10 @@ class Hub:
                     status.vitals = None
             if new is None or (old.host, old.openwrt, old.fritzbox) != (new.host, new.openwrt, new.fritzbox):
                 self.drop_clients(id)
+            if (status := self.monitor.status.get(id)) and (
+                new is None or (old.host, old.kind) != (new.host, new.kind)
+            ):
+                status.printer = status.printer_checked = status.printer_error = None
         if moved:
             self._cpu.forget(set(config.devices) - moved)
             self._busy.forget(set(config.devices) - moved)
@@ -470,6 +481,8 @@ class Hub:
             asyncio.create_task(self._poll_routers(), name="OpenWrt devices"),
             asyncio.create_task(logs_poll.run(self), name="logs"),
             asyncio.create_task(self._poll_fritzboxes(), name="FRITZ!Boxes"),
+            asyncio.create_task(self._poll_printers(), name="printers"),
+            asyncio.create_task(self._find_printers(), name="look for printers"),
             asyncio.create_task(devbackups.run(self), name="device backups"),
             asyncio.create_task(hubbackup.run(self), name="Kastellan's own backup"),
             asyncio.create_task(internet_api.run(self), name="internet connection"),
@@ -1232,6 +1245,74 @@ class Hub:
         if info.firmware:
             self._note_firmware(id, info.firmware, now)
 
+    async def _poll_printers(self) -> None:
+        """Ask each printer how it is (printers.py), every printers.EVERY seconds. One that
+        doesn't answer (asleep, off) keeps what it said last, also over a restart."""
+
+        async def one(id: str, device: Device) -> None:
+            status = self.monitor.status.get(id)
+            if status is None:
+                return
+            before = self.printers.last(id, device.host)
+            if before and status.printer is None:
+                self._set_printer(status, *before)
+            try:
+                reading = (
+                    demo.printer(id) if self.demo else await printers.read(device.host, before and before[0])
+                )
+            except IppError as e:
+                status.printer_error = str(e)
+                log.info("%s: asking the printer: %s", id, e)
+                return
+            if self.config.devices.get(id) is not device and (
+                (now_there := self.config.devices.get(id)) is None or now_there.host != device.host
+            ):
+                return  # changed while it was asked
+            now = datetime.now(UTC)
+            changed = self.printers.note(id, device.host, reading, now)
+            self._set_printer(status, reading, now)
+            if reading["firmware"]:
+                self._note_firmware(id, reading["firmware"], now)
+            if changed:
+                await asyncio.to_thread(self.printers.save)
+
+        due: dict[tuple[str, str], float] = {}  # (id, address) → when it is asked next
+        while True:
+            now = time.monotonic()
+            there = {(id, d.host): d for id, d in self.config.devices.items() if d.kind is Kind.PRINTER}
+            self.printers.forget({id for id, _ in there})
+            due = {key: at for key, at in due.items() if key in there}
+            asked = [key for key in there if due.get(key, 0) <= now]  # a new one at once
+            due |= dict.fromkeys(asked, now + printers.EVERY)
+            results = await asyncio.gather(*(one(k[0], there[k]) for k in asked), return_exceptions=True)
+            for (id, _), result in zip(asked, results, strict=True):
+                if isinstance(result, Exception):
+                    log.error("asking the printer %s failed", id, exc_info=result)
+            await asyncio.sleep(printers.LOOK_EVERY)
+
+    @staticmethod
+    def _set_printer(status: DeviceStatus, reading: dict[str, Any], at: datetime) -> None:
+        status.printer, status.printer_checked, status.printer_error = reading, at, None
+        status.info = {k: reading[k] for k in ("model", "name", "firmware")}
+        status.info_checked = at
+
+    @property
+    def printers_found(self) -> list[mdns.Announced]:
+        """The printers seen in the last day: one that sleeps doesn't answer every time."""
+        since = time.monotonic() - 86400
+        return [p for p, at in self._printers_seen.values() if at >= since]
+
+    async def _find_printers(self) -> None:
+        """Printers on the hub's own network, for the Devices page to suggest (discovery.py)."""
+        while not self.demo:
+            try:
+                seen = {p.address: (p, time.monotonic()) for p in await mdns.printers()}
+                kept = {p.address: self._printers_seen[p.address] for p in self.printers_found}
+                self._printers_seen = kept | seen
+            except OSError as e:  # no multicast here (a bridged container, no network)
+                log.info("can't look for printers: %s", _brief(e))
+            await asyncio.sleep(printers.FIND_EVERY)
+
     async def poll_actor(self, id: str) -> None:
         """Which of the actor's scripts on the host are older than the hub's (for Updates)."""
         status, device = self.monitor.status.get(id), self.config.devices.get(id)
@@ -1316,6 +1397,7 @@ class Hub:
                 problems += self.backups.problems(self.config, now)
                 problems += devbackups.problems(self, now)
                 problems += self._dhcp_problems()
+                problems += printers.problems(self, now, unjudged)
                 problems += hubbackup.problems(self, time.time())
                 problems += internet_api.problems(self)
                 problems += roaming.problems(self, unjudged)

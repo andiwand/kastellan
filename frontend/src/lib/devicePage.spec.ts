@@ -24,6 +24,7 @@ const device = (more: Partial<Device> = {}) =>
 	}) as Device;
 const all: SectionId[] = [
 	'ups',
+	'printer',
 	'internet',
 	'wifi',
 	'network',
@@ -56,8 +57,8 @@ it('starts with what the device is for', () => {
 		'vm'
 	]);
 	expect(sectionsOf('ups', all)[0]).toBe('ups');
-	expect(sectionsOf('printer', all).slice(0, 2)).toEqual(['services', 'vitals']);
-	expect(sectionsOf('camera', all)).toEqual(sectionsOf('printer', all));
+	expect(sectionsOf('printer', all).slice(0, 3)).toEqual(['printer', 'services', 'vitals']);
+	expect(sectionsOf('camera', all).slice(0, 2)).toEqual(['services', 'vitals']);
 });
 
 it('shows every present section once, empty ones hidden, the history last', () => {

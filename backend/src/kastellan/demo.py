@@ -14,6 +14,7 @@ import random
 import time
 import zlib
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from .checks import Result
@@ -24,6 +25,9 @@ from .software import Software
 from .tls import Cert, public_name
 from .versions import Versions
 from .vitals import DiskSample, Vitals
+
+if TYPE_CHECKING:
+    from .printers import Store
 
 CONFIG = {
     "check_interval": 15,
@@ -218,6 +222,47 @@ UPDATED = ("homeserver", "ssh", Software("OpenSSH", "10.0p2", "Debian"), 360)  #
 INFO = {
     "fritzbox": {"model": "FRITZ!Box 7590", "name": "fritz.box", "firmware": "FRITZ!OS 8.20", "details": {}},
 }
+
+
+def printer(id: str, days_ago: float = 0) -> dict:
+    """The made-up printer's reading (as printers.read makes it): black is running low."""
+    inks = [("Black", "#000000", 12, 0.6), ("Cyan", "#00FFFF", 64, 0.2), ("Magenta", "#FF00FF", 71, 0.2)]
+    inks.append(("Yellow", "#FFFF00", 58, 0.3))
+    return {
+        "state": "idle",
+        "reasons": [{"reason": "marker-supply-low", "severity": "warning"}],
+        "accepting": True,
+        "jobs": 0,
+        "maker": "HP",
+        "model": "HP OfficeJet Pro 9010",
+        "name": "Printer",
+        "uuid": None,
+        "firmware": "2438A",
+        "firmware_date": None,
+        "pages": 8412 - round(3.1 * days_ago),
+        "password_set": True,
+        "identify": True,
+        "supplies": [
+            {
+                "id": f"{color.lower()}-ink",
+                "name": f"{color} ink",
+                "colors": [code],
+                "level": round(level + a_day * days_ago),
+                "waste": False,
+                "empty": False,
+                "takes": ["963XL", "963"],
+            }
+            for color, code, level, a_day in inks
+        ],
+        "endpoint": ["http", "/ipp/print"],
+    }
+
+
+def seed_printer(store: Store) -> None:
+    """Two months of the printer's ink and pages, for when it runs out."""
+    now = datetime.now(UTC)
+    for days in range(60, 0, -2):
+        store.note("printer", "printer.lan", printer("printer", days), now - timedelta(days=days))
 
 
 def _c(

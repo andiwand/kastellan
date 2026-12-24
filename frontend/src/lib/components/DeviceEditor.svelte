@@ -15,7 +15,7 @@
 		onclose
 	}: {
 		id?: string | null; // null: a new device
-		initial?: { name?: string; host?: string } | null; // a new one's start (one found on the network)
+		initial?: { name?: string; host?: string; kind?: string } | null; // a new one's start (one found on the network)
 		onclose: () => void;
 	} = $props();
 
@@ -87,7 +87,7 @@
 				form = {
 					name: initial?.name ?? '',
 					host: initial?.host ?? '',
-					kind: 'other',
+					kind: initial?.kind ?? 'other',
 					site: '',
 					tags: [],
 					always_on: null,
@@ -212,7 +212,7 @@
 							if (form) form.always_on = v === 'auto' ? null : v === 'yes';
 						}}
 					>
-						<option value="auto">By kind (PCs and laptops may be off)</option>
+						<option value="auto">By kind (PCs, laptops and printers may be off)</option>
 						<option value="yes">Yes: down is a problem</option>
 						<option value="no">No: off is just offline</option>
 					</select>

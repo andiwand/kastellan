@@ -42,6 +42,7 @@ from .monitor import CheckStatus, DeviceStatus
 from .networks import INTERNET, Network, network_of, networks_of, public_ways
 from .networks import Hub as NetHub
 from .openwrt_api import router as openwrt_router
+from .printers_api import router as printers_router
 from .push_api import router as push_router
 from .settings import Settings
 from .signins_api import router as signins_router
@@ -147,6 +148,7 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     app.include_router(wifi_router(hub))
     app.include_router(signins_router(hub))
     app.include_router(discovery_router(hub))
+    app.include_router(printers_router(hub))
     app.include_router(credentials_router(hub))
     app.include_router(web_setup_router(hub))
     app.include_router(push_router(hub))
@@ -311,6 +313,7 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     def devices() -> list[dict[str, Any]]:
         out = []
         with_cert = hub.syslog_ca.devices()
+        now, low = datetime.now(UTC), hub.config.alarms.ink_warning
         for id, device in hub.config.devices.items():
             status = hub.monitor.status.get(id)
             out.append(
@@ -332,6 +335,9 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
                     "state": status.state if status else "unknown",
                     "driver": device.driver,
                     "info": status.info if status else None,
+                    "printer": hub.printers.view(id, status.printer, now, low) if status else None,
+                    "printer_checked": status.printer_checked if status else None,
+                    "printer_error": status.printer_error if status else None,
                     "containers": hub.skipped.mark(id, status.containers) if status else None,
                     "services_since": hub.services.since(id),
                     "updates_skipped": hub.skipped.device_skipped(id, status.router, status.host)

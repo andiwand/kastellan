@@ -7,6 +7,7 @@ import type { Issue } from './attention';
 
 export type SectionId =
 	| 'ups' // the UPS's own reading (kind ups)
+	| 'printer' // a printer's state, ink and pages (kind printer)
 	| 'internet' // the router's internet connection (FRITZ!Box)
 	| 'wifi'
 	| 'network' // DHCP, WireGuard, who is connected through it
@@ -60,9 +61,10 @@ const ORDER: Record<string, SectionId[]> = {
 	server: HOST,
 	pc: HOST,
 	laptop: HOST,
-	ups: ['ups', 'services', 'vitals', 'software', 'backups']
+	ups: ['ups', 'services', 'vitals', 'software', 'backups'],
+	printer: ['printer', 'services', 'vitals', 'software', 'backups', 'vulnerabilities']
 };
-// Printers, cameras and the rest: what they answer, then whatever else is read of them.
+// Cameras and the rest: what they answer, then whatever else is read of them.
 const OTHER: SectionId[] = ['services', 'vitals', 'software', 'backups', 'vulnerabilities'];
 // Every section once: a kind's own order first, the rest after it (a router with containers
 // still shows them), the history last.
@@ -84,6 +86,7 @@ export function presentOf(d: Device, own = 0): SectionId[] {
 	const radios = d.router?.radios?.length ?? 0;
 	const has: Record<SectionId, boolean> = {
 		ups: d.kind === 'ups',
+		printer: !!d.printer,
 		internet: !!d.fritz?.internet,
 		wifi: radios > 0 || !!d.fritz?.wifi?.length,
 		network: !!(d.router?.dhcp || d.fritz?.dhcp || d.fritz?.wireguard || d.fritz?.clients?.length),
@@ -125,6 +128,13 @@ export function sourcesOf(d: Device): Source[] {
 			error: d.fritz_error ?? null,
 			collector: false
 		});
+	if (d.printer || d.printer_error)
+		s.push({
+			name: 'the printer',
+			at: d.printer_checked ?? null,
+			error: d.printer_error ?? null,
+			collector: false
+		});
 	if (d.collect || d.host_report)
 		s.push({
 			name: 'the collector',
@@ -136,8 +146,8 @@ export function sourcesOf(d: Device): Source[] {
 }
 
 /** Whether something can be set up to read this device (Setup offers it): a host's collector,
- * a router's or access point's OpenWrt or FRITZ!Box login. Printers and cameras are only
- * checked, so a missing reading isn't news there. */
+ * a router's or access point's OpenWrt or FRITZ!Box login. Printers are read without any setup
+ * and cameras only checked, so a missing reading isn't news there. */
 export function readable(d: Device): boolean {
 	return (
 		!!d.host &&

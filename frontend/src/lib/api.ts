@@ -79,6 +79,10 @@ export interface Device {
 	/** libvirt's virtual machines on the host, from its collector (null: it can't tell). */
 	vms?: Vm[] | null;
 	runs_on?: RunsOn | null;
+	/** A printer (kind printer): what it said last (printers.py), when, and why it didn't since. */
+	printer?: PrinterReading | null;
+	printer_checked?: string | null;
+	printer_error?: string | null;
 	/** A UPS (kind ups): what its host reads of it. */
 	ups?: UpsReading | null;
 	powers?: string[]; // a UPS: the devices it powers
@@ -303,6 +307,7 @@ export interface Settings {
 				disk_temperature: number;
 				remind_hours?: number;
 				disk_days?: number;
+				ink_warning?: number;
 			};
 		};
 		notify: { notify: NotifyChannelForm[] };
@@ -459,6 +464,34 @@ export interface Vm {
 	memory_used: number | null;
 	disks: { target: string; source: string }[];
 	device?: string | null; // the configured device that runs in it (its runs_on), if any
+}
+
+/** A printer as it describes itself (IPP; an HP's status pages; SNMP for the pages). */
+export interface PrinterReading {
+	state: 'idle' | 'printing' | 'stopped' | 'unknown';
+	why: string | null; // why it can't print now ("paper jam")
+	accepting: boolean;
+	jobs: number; // waiting
+	model: string | null;
+	name: string | null;
+	firmware: string | null;
+	firmware_date: string | null; // "2015-11-17", where it says
+	pages: number | null; // printed in its life
+	pages_month: number | null; // in 30 days, lately
+	password_set: boolean | null; // its admin password; null: it doesn't say
+	identify: boolean; // it can blink or beep
+	supplies: PrinterSupply[];
+}
+export interface PrinterSupply {
+	id: string;
+	name: string; // "Black ink"
+	colors: string[]; // "#000000"; several in one cartridge
+	level: number | null; // percent; null: it can't tell
+	low: boolean; // at the level that raises an alarm
+	empty: boolean; // it won't print with it, whatever the level
+	waste: boolean; // a waste tank
+	takes: string[]; // the cartridges it takes ("950XL")
+	days_left: number | null; // at the rate since it was last filled
 }
 
 /** A UPS as its host reads it (apcupsd or NUT). `state` is the flag that matters most. */
@@ -1794,9 +1827,12 @@ function logQuery(f: LogFilter): string {
 	return q.size ? `?${q}` : '';
 }
 
-/** A device the routers see that Kastellan doesn't know (discovery.py). */
+/** A device the routers see, or a printer that announces itself, that Kastellan doesn't know
+ * (discovery.py). */
 export interface Discovered {
-	mac: string;
+	id: string; // what it is set aside by: its MAC address, or "printer:…"
+	mac: string | null; // null: a printer no router lists
+	printer: boolean;
 	name: string | null;
 	address: string | null;
 	routers: string[];
@@ -1846,8 +1882,9 @@ export const more = {
 	secrets: () =>
 		get<{ name: string; set: boolean; used_by: string[]; missing: boolean }[]>('/secrets'),
 	discovered: () => get<Discovered[]>('/discovered'),
-	ignoreDiscovered: (mac: string) =>
-		call<{ ok: boolean }>('POST', `/discovered/${encodeURIComponent(mac)}/ignore`),
+	ignoreDiscovered: (id: string) =>
+		call<{ ok: boolean }>('POST', `/discovered/${encodeURIComponent(id)}/ignore`),
+	identifyPrinter: (id: string) => call<{ done: boolean }>('POST', `${dev(id)}/printer/identify`),
 	signins: (hours = 24) => get<SignIns>('/signins', { hours }),
 	signinsSummary: (hours = 24) => get<SignInsSummary>('/signins/summary', { hours }),
 	logs: (f: LogFilter) =>

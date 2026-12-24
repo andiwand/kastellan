@@ -22,7 +22,8 @@ Self-hosted checks, alerts and device administration, with permissions you choos
 > and [PLAN.md](PLAN.md).
 
 - **Monitor:** ping, TCP, HTTP, DNS and DHCP; uptime, latency, software versions and certificates;
-  CPU, memory, storage and temperature of hosts, OpenWrt devices and FRITZ!Boxes.
+  CPU, memory, storage and temperature of hosts, OpenWrt devices and FRITZ!Boxes; printers' ink,
+  state and pages.
 - **Find problems:** dependency-aware alarms, UPS power status, disk forecasts, backup reports and vulnerability
   lookups (NVD, OSV, CISA KEV). Notifications through ntfy, Gotify, Telegram, e-mail, webhooks
   and browser push, with maintenance windows and optional reminders.
@@ -171,6 +172,15 @@ The UPS page shows power, battery and runtime readings and lets you choose what 
 On-battery alarms become critical below 30% charge or 5 minutes remaining by default; devices
 that fail during the outage are grouped into that alarm. VM actions require the host's actor
 and an allow list of VM names.
+
+### Printers
+
+A device of `kind: printer` is read without a login: its state, ink or toner, firmware and page
+count (IPP on port 631; an HP's status pages; SNMP `public` for the page count of others). It
+warns when the printer has stopped (out of ink, a paper jam) and when a supply is at 20% or less
+(`alarms: { ink_warning: 10 }` changes that, 0 turns it off), and estimates when it runs out.
+Printers may be off: that raises no alarm unless you set `always_on: true`. Printers on the hub's
+own network are suggested on **Devices**. Kastellan can't tell whether newer firmware exists.
 
 ### Device web pages
 

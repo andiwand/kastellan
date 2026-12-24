@@ -31,6 +31,7 @@
 	import ContainersTable from '#lib/components/ContainersTable.svelte';
 	import VmsTable from '#lib/components/VmsTable.svelte';
 	import UpsCard from '#lib/components/UpsCard.svelte';
+	import PrinterCard from '#lib/components/PrinterCard.svelte';
 	import VulnsList from '#lib/components/VulnsList.svelte';
 	import AccessSetup from '#lib/components/AccessSetup.svelte';
 	import DeviceEditor from '#lib/components/DeviceEditor.svelte';
@@ -441,6 +442,10 @@
 				{#if s === 'ups'}
 					<Section title="Power" id="ups">
 						<UpsCard {device} canChange={store.editBlocked === null} />
+					</Section>
+				{:else if s === 'printer' && device.printer}
+					<Section title="Printer" id="printer">
+						<PrinterCard {device} printer={device.printer} canIdentify={signedAdmin} />
 					</Section>
 				{:else if s === 'internet' && device.fritz}
 					<Section title="Internet" id="internet">

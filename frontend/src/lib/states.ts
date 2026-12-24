@@ -1,4 +1,4 @@
-import type { Backup, Container, SignIn, VpnServer } from './api';
+import type { Backup, Container, PrinterReading, SignIn, VpnServer } from './api';
 import { statusLabel, type Status } from './status';
 
 /** The one vocabulary of states: every state Kastellan shows is a word from here with one tone,
@@ -90,6 +90,20 @@ export function vmState(state: string, autostart = false): State {
 		default:
 			return { word: capitalize(state), tone: 'warning' };
 	}
+}
+
+/** A printer: what it said last, and whether it still answers (asleep or off is no trouble). */
+export function printerState(
+	p: Pick<PrinterReading, 'state' | 'why' | 'accepting'>,
+	answers: boolean
+): State {
+	if (!answers) return { word: 'Not answering', tone: 'neutral', title: 'Asleep or off' };
+	if (p.state === 'stopped') return { word: 'Stopped', tone: 'warning', title: p.why ?? undefined };
+	if (p.why) return { word: 'Needs a hand', tone: 'warning', title: p.why };
+	if (!p.accepting) return { word: 'Not accepting jobs', tone: 'warning' };
+	if (p.state === 'printing') return { word: 'Printing', tone: 'good' };
+	if (p.state === 'idle') return { word: 'Ready', tone: 'good' };
+	return { word: 'Unknown', tone: 'neutral' };
 }
 
 /** A VPN server: runs, stopped, or Kastellan couldn't read it (lately). */

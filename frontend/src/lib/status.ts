@@ -41,6 +41,9 @@ export const upsLabel: Record<string, string> = {
 };
 
 export function statusOf(device: Device): Status {
+	// A printer that answers but can't print (out of ink, a paper jam) is degraded.
+	if (device.kind === 'printer' && device.printer?.why && !device.printer_error)
+		return checkedStatus(device) === 'up' ? 'degraded' : checkedStatus(device);
 	if (device.kind !== 'ups') return checkedStatus(device);
 	// A UPS: what its host reads of it and its own checks (a network card), the worse of the two.
 	const read = device.ups ? (upsStatus[device.ups.state] ?? 'waiting') : 'waiting';
